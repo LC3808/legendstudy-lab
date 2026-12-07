@@ -7,3 +7,5 @@ pricingPolicy.freeSignupCredits=2를 요금/환불/약관/베타 안내에서 �
 운영 DB는 아직3개 정책이며 Owner 적용 승인 대기. DB 사후 검증 후 WEB 배포; APP 변경은 다음 스토어 업데이트. 기존 운영 원장 변경0, 결제/환불0, Finance 설정 변경0. 지금 WEB만 먼저 배포해 신규 지급과 안내를 어긋나게 하지 않는다.
 
 [SQL/Wiki canonical 정책·보존 검토·검증·Owner 적용 순서](https://github.com/LC3808/legendstudy-app/blob/codex/material-service-app-20261022/wiki/signup-credit-policy-two-20261125.md). DB candidate `supabase/candidates/signup_credit_two_20261125/`의 precheck→install→postcheck, 운영 적용은 AGENTS §4에 따라 Owner 실행. 이번 문서는 정책 사본이 아닌 체크아웃 인수인계다.
+
+2026-12-07: 무료2 WEB 운영 배포 완료. 소스 dd71b63, 배포224662a3. 공식 결과는 LC3808/legendstudy-app origin/main wiki/signup-credit-policy-two-20261125.md의 최신 절을 따른다. 81 tests·typecheck·lint·build PASS. APP배포/DB쓰기0.
