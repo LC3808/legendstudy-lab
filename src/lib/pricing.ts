@@ -10,7 +10,7 @@
  * (PAYMENT-2). The browser is never trusted for price or Credit quantity.
  */
 
-export type LaunchState = "PREPARING" | "PLANNED";
+export type LaunchState = "PREPARING" | "PLANNED" | "ACTIVE";
 
 export type CreditPlan = {
   readonly id: "1c" | "3c" | "5c" | "10c";
@@ -145,7 +145,7 @@ export const creditCopy = {
   validity: `구매한 이용권은 결제일로부터 ${pricingPolicy.paidCreditValidityMonths}개월 동안 사용할 수 있습니다.`,
   /** Factual purchase-model statement. Not used as hero marketing copy. */
   oneOffPurchase: "일회성 이용권 구매이며 자동 갱신 결제가 없습니다.",
-  freeSignup: `신규 가입 시 ${pricingPolicy.freeSignupCredits} 이용권을 무료로 제공할 예정입니다.`,
+  freeSignup: `신규 가입 시 ${pricingPolicy.freeSignupCredits} 이용권을 무료로 제공합니다.`,
   freeCreditTerms:
     "무료로 지급된 이용권은 유효기간이 없고 현금으로 환불되지 않습니다. 무료 이용권으로 받은 최초 첨삭의 재첨삭도 동일하게 14일 이내에 이용할 수 있습니다.",
   statutoryRights:
@@ -252,15 +252,11 @@ export const serviceAvailability = {
     notice:
       "결제 기능과 첨삭 서비스는 아직 열려 있지 않습니다. 가격과 이용 조건을 먼저 안내하고, 결제가 열리는 시점에 이 페이지에서 다시 알립니다.",
   },
-  /**
-   * The free signup Credit grant is declared in the domain types
-   * (`CreditEntitlement.initialFreeEvaluationCredits`) but has no runtime grant
-   * logic, so the benefit must be presented as upcoming, never as active.
-   */
+  /** Production signup policy verified on 2026-12-07; historical grants stay unchanged. */
   freeSignupGrant: {
-    state: "PLANNED" as LaunchState,
-    stateLabel: "출시 시 제공",
-    runtimeStatus: "NOT_IMPLEMENTED",
+    state: "ACTIVE" as LaunchState,
+    stateLabel: "신규 가입 시 제공",
+    runtimeStatus: "ACTIVE",
   },
 } as const;
 

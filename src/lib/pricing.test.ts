@@ -176,18 +176,18 @@ describe("product card controls", () => {
 });
 
 describe("free signup benefit", () => {
-  it("keeps the free grant presented as upcoming, never as active", () => {
+  it("matches the verified two-credit production signup policy", () => {
     expect(pricingPolicy.freeSignupCredits).toBe(2);
-    expect(serviceAvailability.freeSignupGrant.runtimeStatus).toBe("NOT_IMPLEMENTED");
-    expect(serviceAvailability.freeSignupGrant.stateLabel).toBe("출시 시 제공");
-    expect(serviceAvailability.freeSignupGrant.state).toBe("PLANNED");
+    expect(serviceAvailability.freeSignupGrant.runtimeStatus).toBe("ACTIVE");
+    expect(serviceAvailability.freeSignupGrant.stateLabel).toBe("신규 가입 시 제공");
+    expect(serviceAvailability.freeSignupGrant.state).toBe("ACTIVE");
   });
 
   it("describes the free grant without expiry and without cash refund", () => {
     expect(pricingPolicy.freeCreditHasExpiry).toBe(false);
     expect(pricingPolicy.freeCreditCashRefundable).toBe(false);
     expect(creditCopy.freeCreditTerms).toContain("현금으로 환불되지 않습니다");
-    expect(creditCopy.freeSignup).toContain("제공할 예정입니다");
+    expect(creditCopy.freeSignup).toContain("무료로 제공합니다");
   });
 });
 
