@@ -223,6 +223,10 @@ export const termsDocument: LegalDocument = {
 
     { kind: "heading", text: "제13조 이용자의 의무와 금지 행위" },
     {
+      kind: "paragraph",
+      text: `급식 자랑은 이용 규칙에 동의한 후 작성할 수 있습니다. 게시물과 댓글은 등록 즉시 비회원에게도 공개됩니다. 다른 사람의 얼굴·이름·연락처, 욕설이나 괴롭힘, 성적인 내용, 광고를 올리지 마세요. 게시물과 댓글의 메뉴에서 신고하거나 작성자를 차단할 수 있습니다. 운영 문의와 신고는 ${customerCenter.primary.display}에서도 받습니다. 운영자는 신고 내용을 검토해 위반 콘텐츠를 숨기거나 삭제하고 반복 위반자의 이용을 제한할 수 있습니다.`,
+    },
+    {
       kind: "items",
       items: [
         "타인의 계정을 사용하거나 계정 정보를 도용하는 행위",
@@ -282,6 +286,7 @@ export const termsDocument: LegalDocument = {
     },
 
     { kind: "heading", text: "제20조 시행일" },
+    { kind: "paragraph", text: "급식 자랑 관련 조항은 해당 서비스 제공 개시일부터 적용합니다." },
     { kind: "paragraph", text: `본 약관은 ${effectiveDateLabel()}부터 시행합니다.` },
   ],
 };
@@ -305,6 +310,7 @@ export const privacyDocument: LegalDocument = {
         "회원 가입, 로그인과 계정 관리",
         "LegendStudy LAB 서비스 제공과 이용 상태 관리",
         "논술 첨삭 서비스 제공",
+        "급식 자랑 게시물과 댓글 제공, 신고 처리 및 부정 이용 방지",
         "고객 문의 접수와 처리",
         "서비스 안정성 확보와 오류 대응",
         "결제 기능을 도입한 이후의 결제와 환불 처리",
@@ -312,6 +318,10 @@ export const privacyDocument: LegalDocument = {
     },
 
     { kind: "heading", text: "제2조 처리하는 개인정보 항목" },
+    {
+      kind: "paragraph",
+      text: "급식 자랑을 이용하면 회원 식별자, 닉네임, 학교 정보, 게시물과 사진, 댓글, 좋아요, 신고·차단 및 이용 규칙 동의 기록을 처리합니다. 게시물과 댓글, 첨부 사진, 현재 닉네임, 작성 당시 학교명과 좋아요 수는 비회원도 볼 수 있습니다. 로그인한 이용자에게는 작성자 차단 등을 위해 작성자의 회원 식별자가 전달됩니다. 신고 사유와 차단 목록은 공개하지 않습니다.",
+    },
     {
       kind: "definitions",
       entries: [
@@ -361,6 +371,11 @@ export const privacyDocument: LegalDocument = {
       kind: "definitions",
       entries: [
         { term: "계정 정보", description: "회원 탈퇴 시까지 보유합니다." },
+        {
+          term: "급식 자랑",
+          description:
+            "작성한 게시물과 댓글은 삭제하거나 탈퇴할 때까지 보관합니다. 운영자가 숨긴 콘텐츠는 복원을 위해 보관할 수 있습니다. 삭제가 확정된 사진은 자동 정리하며 게시물에 연결되지 않은 사진은 업로드 후 24시간이 지나면 정리 대상이 됩니다. 정리에 실패하면 다시 시도합니다.",
+        },
         {
           term: "이용권",
           description: `무료로 지급된 이용권은 유효기간이 없고, 유료 이용권은 결제일로부터 ${pricingPolicy.paidCreditValidityMonths}개월 동안 사용할 수 있습니다.`,
@@ -573,6 +588,7 @@ export const privacyDocument: LegalDocument = {
     },
 
     { kind: "heading", text: "제17조 시행일" },
+    { kind: "paragraph", text: "급식 자랑 관련 조항은 해당 서비스 제공 개시일부터 적용합니다." },
     {
       kind: "paragraph",
       text: `본 개인정보처리방침은 ${effectiveDateLabel()}부터 시행합니다.`,

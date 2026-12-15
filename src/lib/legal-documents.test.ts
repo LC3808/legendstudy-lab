@@ -219,3 +219,12 @@ describe("privacy document", () => {
     }
   });
 });
+it("explains public meal content, reporting and photo deletion", () => {
+  const terms = text(termsDocument);
+  const privacy = text(privacyDocument);
+  expect(terms).toContain("신고하거나 작성자를 차단");
+  expect(terms).toContain("등록 즉시 비회원");
+  expect(privacy).toContain("작성 당시 학교명");
+  expect(privacy).toContain("24시간");
+  expect(privacy).toContain("회원 식별자");
+});
