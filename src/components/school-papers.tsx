@@ -3,6 +3,7 @@ import {useState,useEffect,useRef,type FormEvent} from "react";
 import {getBrowserAuthClient} from "@/lib/browser-auth-client";
 import {assertOwner,readMyProfile} from "@/lib/my/data";
 import {lookupSchoolName,searchSchools,type SchoolOption} from "@/lib/admin/school";
+import {MaterialPdfViewer} from "./materials/pdf-viewer";
 import {hashPdf,openPdf} from "@/lib/materials/pdf";
 
 const kinds={print:'유인물·프린트',textbook:'교과서',activity:'학습 활동지',supplement:'부교재',scope:'시험 범위 안내',answer:'정답지'};
@@ -50,7 +51,11 @@ export function SchoolPapers({owner}:{owner:string}){
   show(result);library(own?await rpc("school_exam_library"):[]);
   notice(result.length?"":own?"등록한 자료가 없어요.":"첫 시험지를 등록해 주세요.");
  }
- async function download(bucket:string,path:string,label:string,expected?:string){
+ type PdfPart={bucket:string;path:string;sha256:string};
+ const [parts,setParts]=useState<PdfPart[]>([]);
+ const [preview,setPreview]=useState<{title:string;load:()=>Promise<Uint8Array>}>();
+ async function readBlob(bucket:string,path:string,expected?:string){
+  await assertOwner(client,owner);
   if(!["school-exam-public","school-exam-private","school-exam-results"].includes(bucket))throw Error();
   const {data,error}=await client.storage.from(bucket).download(path);
   if(error||!data)throw Error();
@@ -60,6 +65,17 @@ export function SchoolPapers({owner}:{owner:string}){
    if(hash!==expected)throw Error();
   }
   await assertOwner(client,owner);
+  return data;
+ }
+ function view(title:string,bucket:string,path:string,hash?:string){
+  setPreview({title,load:async()=>{
+   const bytes=new Uint8Array(await (await readBlob(bucket,path,hash)).arrayBuffer());
+   await assertOwner(client,owner);
+   return bytes;
+  }});
+ }
+ async function download(bucket:string,path:string,label:string,expected?:string){
+  const data=await readBlob(bucket,path,expected);
   const a=document.createElement("a");
   a.href=URL.createObjectURL(data);a.download=label;a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
@@ -142,6 +158,12 @@ export function SchoolPapers({owner}:{owner:string}){
  <button type="button" onClick={()=>{attach([]);selectExam(undefined);notice("")}}>취소</button>
  <button disabled={!exam&&!attached.length}>응용 문제 요청 저장</button>
  </fieldset></form><p role="status">{message}</p></section>;
+ if(preview)return <section>
+ <button onClick={()=>{setPreview(undefined);setParts([])}}>목록으로</button>
+ <h3>{preview.title}</h3>
+ {parts.length>1&&parts.map((f,i)=><button key={i} onClick={()=>view(preview.title,f.bucket,f.path,f.sha256)}>파일 {i+1}</button>)}
+ <MaterialPdfViewer load={preview.load} positionKey="school-paper-position"/>
+ </section>;
  return <section><h3>학교별 기출문제</h3>
  <fieldset disabled={busy}>
  <form onSubmit={e=>{e.preventDefault();const q=String(new FormData(e.currentTarget).get("q"));void run(async()=>list(await searchSchools(q)));}}>
@@ -151,10 +173,18 @@ export function SchoolPapers({owner}:{owner:string}){
  <button onClick={()=>void run(()=>search(true))}>나의 자료 · 응용 문제</button></div>
  <button onClick={()=>{notice("");selectExam(null)}}>수업 자료로 응용 문제 만들기</button>
  {rows.map(r=><article key={r.id}><h4>{r.material_role!=="lesson"&&<>{r.academic_year}년 {r.grade}학년 </>}{r.subject} · {r.exam_name}</h4>
+ <button onClick={()=>void run(async()=>{
+  const files=await rpc("school_exam_files",{p_id:r.id});
+  const pdfs=files.filter((f:{mime:string})=>f.mime==="application/pdf");
+  const pdf=pdfs[0];
+  if(!pdf){notice("정리본 PDF가 아직 없어요.");return;}
+  setParts(pdfs);
+  view(r.exam_name,pdf.bucket,pdf.path,pdf.sha256);
+ })}>PDF 미리보기</button>
  <button onClick={()=>void run(async()=>{const files=await rpc("school_exam_files",{p_id:r.id});for(const [i,f] of files.entries())await download(f.bucket,f.path,"시험자료-"+(i+1)+(f.mime==="application/pdf"?".pdf":f.mime==="image/png"?".png":".jpg"),f.sha256);})}>자료 다운로드</button>
  {r.ai_allowed&&r.material_role==="question"&&/^(공통)?(국어|영어|수학)[ⅠⅡ12]?$/.test(r.subject.replaceAll(" ",""))&&<button onClick={()=>{notice("");selectExam(r)}}>응용 문제 만들기</button>}</article>)}
  {jobs.map((j,i)=><article key={i}>{j.title} · {j.subject}
- {j.status==="ready"?<>{[j.questions,j.solutions].map((path,k)=><button key={k} onClick={()=>void run(()=>download("school-exam-results",path,k?"정답해설.pdf":"문제지.pdf"))}>{k?"정답·해설":"문제지"}</button>)}</>:" 생성 대기"}</article>)}
+ {j.status==="ready"?<>{[j.questions,j.solutions].map((path,k)=><span key={k}><button onClick={()=>view(k?"정답·해설":"문제지","school-exam-results",path)}>{k?"정답·해설":"문제지"}</button><button onClick={()=>void run(()=>download("school-exam-results",path,k?"정답해설.pdf":"문제지.pdf"))}>{k?"정답·해설 다운로드":"문제지 다운로드"}</button></span>)}</>:" 생성 대기"}</article>)}
  {school&&<details><summary>시험지 등록</summary><form onSubmit={upload}>
  <input type="file" accept="application/pdf" name="file" required/>
  <p>{school.name}</p>
