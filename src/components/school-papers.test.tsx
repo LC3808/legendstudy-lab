@@ -23,3 +23,16 @@ it("uses profile school for search and requests only saved jobs in the library",
  expect(screen.queryByText(/private-path/)).toBeNull();
  expect(rpc.mock.calls.map(c=>c[0])).toEqual(["school_exam_search","school_exam_search","school_exam_library"]);
 });
+
+it("allows a private lesson without an exam and removes files before sending",async()=>{
+ render(<SchoolPapers owner="fixture" />);
+ fireEvent.click(screen.getAllByText("수업 자료로 응용 문제 만들기").at(-1)!);
+ const submit=screen.getByText("응용 문제 요청 저장");
+ expect(submit).toBeDisabled();
+ expect(screen.getByLabelText("문항 수")).toHaveValue("10");
+ expect(screen.getByLabelText("난이도")).toHaveValue("standard");
+ fireEvent.change(screen.getByLabelText("파일 추가"),{target:{files:[new File(["fixture"],"lesson.pdf",{type:"application/pdf"})]}});
+ expect(submit).toBeEnabled();
+ fireEvent.click(screen.getByText("첨부 삭제"));
+ expect(submit).toBeDisabled();
+});

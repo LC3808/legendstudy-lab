@@ -5,6 +5,8 @@ import {assertOwner,readMyProfile} from "@/lib/my/data";
 import {lookupSchoolName,searchSchools,type SchoolOption} from "@/lib/admin/school";
 import {hashPdf,openPdf} from "@/lib/materials/pdf";
 
+const kinds={print:'유인물·프린트',textbook:'교과서',activity:'학습 활동지',supplement:'부교재',scope:'시험 범위 안내',answer:'정답지'};
+type Attachment={file:File;kind:keyof typeof kinds};
 type Paper={id:string;subject:string;exam_name:string;academic_year:number;grade:number;ai_allowed:boolean;material_role:string};
 type Job={title:string;subject:string;status:string;questions:string;solutions:string};
 export function SchoolPapers({owner}:{owner:string}){
@@ -62,32 +64,84 @@ export function SchoolPapers({owner}:{owner:string}){
   a.href=URL.createObjectURL(data);a.download=label;a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  }
+ const [exam,selectExam]=useState<Paper|null>();
+ const [kind,setKind]=useState<keyof typeof kinds>("print");
+ const [attached,attach]=useState<Attachment[]>([]);
+ async function send(files:File[],metadata:object,role:string){
+  if(files.length>40||files.reduce((n,f)=>n+f.size,0)>83886080)throw Error();
+  const manifest=[];
+  for(const file of files){
+   if(!file.size||file.size>20971520)throw Error();
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   let hash:string,page_count=1;
+   if(file.type==="application/pdf"){
+    hash=await hashPdf(bytes);
+    const doc=await openPdf(bytes);
+    page_count=doc.numPages;await doc.destroy();
+   }else{
+    if(!["image/jpeg","image/png"].includes(file.type))throw Error();
+    hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))).map(v=>v.toString(16).padStart(2,"0")).join("");
+   }
+   manifest.push({hash,size:file.size,mime:file.type,page_count,ordinal:manifest.length});
+  }
+  if(new Set(manifest.map(x=>x.hash)).size!==files.length||manifest.reduce((n,x)=>n+x.page_count,0)>40)throw Error();
+  const payload={p_metadata:metadata,p_role:role,p_files:manifest};
+  const fingerprint=JSON.stringify(payload);
+  if(retry.current.fingerprint!==fingerprint)retry.current={fingerprint,id:crypto.randomUUID()};
+  const p_request=retry.current.id;
+  const target=await rpc("school_exam_begin_upload",{p_request,...payload});
+  if(!target.complete){
+   for(const [i,file] of files.entries()){
+    await assertOwner(client,owner);
+    const {error}=await client.storage.from("school-exam-private").upload(target.paths[i],file,{upsert:false,contentType:file.type});
+    if(error&&String(error.statusCode)!=="409")throw error;
+   }
+   await rpc("school_exam_finish_upload",{p_request});
+  }
+  return target.id as string;
+ }
  function upload(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
   const form=e.currentTarget,f=new FormData(form);
   void run(async()=>{
    const file=f.get("file");
-   if(!school||!(file instanceof File)||file.size>20971520)throw Error();
-   const bytes=new Uint8Array(await file.arrayBuffer());
-   const hash=await hashPdf(bytes);
-   const doc=await openPdf(bytes);
-   const page_count=doc.numPages;
-   await doc.destroy();
-   if(page_count>40)throw Error();
+   if(!school||!(file instanceof File))throw Error();
    const metadata={school_name:school.name,office_code:school.office,school_code:school.code,academic_year:Number(f.get("year")),grade,semester:Number(f.get("semester")),subject:String(f.get("subject")).trim(),curriculum:f.get("curriculum"),exam_type:f.get("type"),exam_name:f.get("name")};
-   const payload={p_metadata:metadata,p_role:f.get("role"),p_files:[{hash,size:file.size,mime:"application/pdf",page_count,ordinal:0}]};
-   const fingerprint=JSON.stringify(payload);
-   if(retry.current.fingerprint!==fingerprint)retry.current={fingerprint,id:crypto.randomUUID()};
-   const p_request=retry.current.id;
-   const target=await rpc("school_exam_begin_upload",{p_request,...payload});
-   if(!target.complete){
-    const {error}=await client.storage.from("school-exam-private").upload(target.paths[0],file,{upsert:false,contentType:"application/pdf"});
-    if(error&&String(error.statusCode)!=="409")throw error;
-    await rpc("school_exam_finish_upload",{p_request});
-   }
+   await send([file],metadata,String(f.get("role")));
    form.reset();await search(true);notice("시험지를 비공개로 등록했어요.");
   });
  }
+ function create(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  const data=new FormData(e.currentTarget);
+  void run(async()=>{
+   if(!exam&&!attached.length)return;
+   const p_lesson=attached.length?await send(attached.map(x=>x.file),{subject:exam?.subject??data.get("subject"),kinds:attached.map(x=>x.kind)},"lesson"):null;
+   await rpc("school_exam_request",{p_id:exam?.id??null,p_lesson,p_count:Number(data.get("count")),p_level:data.get("level"),p_scope:data.get("scope")});
+   attach([]);selectExam(undefined);await search(true);notice("응용 문제 요청을 저장했어요.");
+  });
+ }
+ function add(files:FileList|null){
+  const next=Array.from(files??[]).map(file=>({kind,file}));
+  attach(old=>[...old,...next]);
+ }
+ if(exam!==undefined)return <section><h3>AI 응용 문제</h3>
+ <form onSubmit={create}><fieldset disabled={busy}>
+ {exam?<h4>{exam.exam_name} · {exam.subject}</h4>:<select name="subject" aria-label="과목"><option>국어</option><option>영어</option><option>수학</option></select>}
+ <h4>수업 자료 추가{exam?" (선택)":""}</h4>
+ <p>수업 프린트나 교과서 자료를 추가하면 시험 범위에 더 맞는 문제를 만들 수 있어요.</p>
+ <select aria-label="자료 유형" value={kind} onChange={e=>setKind(e.target.value as keyof typeof kinds)}>{Object.entries(kinds).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
+ <label>사진 촬영<input type="file" capture="environment" accept="image/jpeg,image/png" onChange={e=>{add(e.target.files);e.target.value=""}}/></label>
+ <label>파일 추가<input type="file" multiple accept="image/jpeg,image/png,application/pdf" onChange={e=>{add(e.target.files);e.target.value=""}}/></label>
+ {attached.map(({file,kind},i)=><p key={i}>{kinds[kind]} · {file.name}
+ <button type="button" onClick={()=>attach(old=>old.filter((_,index)=>index!==i))}>첨부 삭제</button></p>)}
+ <p>첨부한 자료는 나만 볼 수 있어요.</p>
+ <select name="level" aria-label="난이도" defaultValue="standard"><option value="basic">기본</option><option value="standard">실전</option><option value="advanced">심화</option></select>
+ <select name="count" aria-label="문항 수" defaultValue="10">{[5,10,20].map(n=><option key={n} value={n}>{n}문항</option>)}</select>
+ <input name="scope" maxLength={200} aria-label="시험 범위" placeholder={exam?"원본 시험 전체":"수업 자료 전체"}/>
+ <button type="button" onClick={()=>{attach([]);selectExam(undefined);notice("")}}>취소</button>
+ <button disabled={!exam&&!attached.length}>응용 문제 요청 저장</button>
+ </fieldset></form><p role="status">{message}</p></section>;
  return <section><h3>학교별 기출문제</h3>
  <fieldset disabled={busy}>
  <form onSubmit={e=>{e.preventDefault();const q=String(new FormData(e.currentTarget).get("q"));void run(async()=>list(await searchSchools(q)));}}>
@@ -95,9 +149,10 @@ export function SchoolPapers({owner}:{owner:string}){
  {schools.map(s=><button key={s.office+s.code} onClick={()=>{choose(s);list([]);show([]);library([]);}}>{s.name} {s.address}</button>)}
  <div className="button-row"><button disabled={!school} onClick={()=>void run(()=>search())}>{school?.name} 기출문제</button>
  <button onClick={()=>void run(()=>search(true))}>나의 자료 · 응용 문제</button></div>
- {rows.map(r=><article key={r.id}><h4>{r.academic_year}년 {r.grade}학년 {r.subject} · {r.exam_name}</h4>
+ <button onClick={()=>{notice("");selectExam(null)}}>수업 자료로 응용 문제 만들기</button>
+ {rows.map(r=><article key={r.id}><h4>{r.material_role!=="lesson"&&<>{r.academic_year}년 {r.grade}학년 </>}{r.subject} · {r.exam_name}</h4>
  <button onClick={()=>void run(async()=>{const files=await rpc("school_exam_files",{p_id:r.id});for(const [i,f] of files.entries())await download(f.bucket,f.path,"시험자료-"+(i+1)+(f.mime==="application/pdf"?".pdf":f.mime==="image/png"?".png":".jpg"),f.sha256);})}>자료 다운로드</button>
- {r.ai_allowed&&r.material_role==="question"&&<button onClick={()=>void run(async()=>{await rpc("school_exam_request",{p_id:r.id,p_count:10,p_level:"standard",p_scope:""});await search(true);})}>실전 10문항 요청 저장</button>}</article>)}
+ {r.ai_allowed&&r.material_role==="question"&&/^(공통)?(국어|영어|수학)[ⅠⅡ12]?$/.test(r.subject.replaceAll(" ",""))&&<button onClick={()=>{notice("");selectExam(r)}}>응용 문제 만들기</button>}</article>)}
  {jobs.map((j,i)=><article key={i}>{j.title} · {j.subject}
  {j.status==="ready"?<>{[j.questions,j.solutions].map((path,k)=><button key={k} onClick={()=>void run(()=>download("school-exam-results",path,k?"정답해설.pdf":"문제지.pdf"))}>{k?"정답·해설":"문제지"}</button>)}</>:" 생성 대기"}</article>)}
  {school&&<details><summary>시험지 등록</summary><form onSubmit={upload}>
