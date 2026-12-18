@@ -113,9 +113,9 @@ export function AdminDashboardView(){
   {!kpiRange?<p className="focus-note" role="alert">400일 이내의 올바른 기간을 선택해 주세요.</p>:null}
   <div className="focus-kpis">
    <KpiTile label="전체 가입 수" value={kMembers.error?kpiError:kpiNum(kMembers.data?.accounts)} href="/admin/members/" note={`${kpiLabel} 가입 · 회원 현황`}/>
-   <KpiTile label="총 공부 시간" value={kStudy.error?kpiError:kStudy.data?formatStudyTime(kStudy.data.total.ms):wait} href="/admin/data/study/" note={`${kpiLabel} · 시간/분 · 공부 현황`}/>
+   <KpiTile label="총 공부 시간" value={kStudy.error?kpiError:kStudy.data?formatStudyTime(kStudy.data.total.ms):wait} href="/admin/data/scores/?kind=공부" note={`${kpiLabel} · 시간/분 · 공부 현황`}/>
    <KpiTile label="첨삭권 사용" value={kRelease.state.status==='error'?kpiError:rel?kpiNum(rel.credit_used??null):wait} href="/admin/credit/" note={`${kpiLabel} · 이용권 사용`}/>
-   <KpiTile label="희망 대학 등록 학생" value={period==='all'?'기간 선택 필요':kLearning.error?kpiError:kpiNum(kLearning.data?.metrics.targets)} tone="info" href="/admin/data/learning/" note={period==='all'?'전체 기간 조회 미지원 · 기간을 선택해 주세요.':`${kpiLabel} · 입시 분석`}/>
+   <KpiTile label="희망 대학 등록 학생" value={period==='all'?'기간 선택 필요':kLearning.error?kpiError:kpiNum(kLearning.data?.metrics.targets)} tone="info" href="/admin/data/scores/?kind=목표" note={period==='all'?'전체 기간 조회 미지원 · 기간을 선택해 주세요.':`${kpiLabel} · 입시 분석`}/>
    <KpiTile label="결제 주문 수" value={kRelease.state.status==='error'?kpiError:rel?kpiNum(rel.paid.reduce((s,p)=>s+p.count,0)):wait} href="/admin/payment/" note={`${kpiLabel} · 결제 완료 건수`}/>
    <KpiTile label="미처리 문의" value={sup?kpiNum(sup.open):wait} tone={sup&&sup.open>0?'warn':undefined} href="/admin/inquiries/" note="현재 대기"/>
   </div>

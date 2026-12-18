@@ -1,0 +1,13 @@
+.academic-directory .analytics-filter{gap:8px;align-items:center}
+.academic-directory .analytics-filter label{font-size:13px;gap:3px}
+.academic-directory .analytics-filter input{max-width:140px}
+.academic-directory .analytics-filter :is(input,select,button){min-height:36px;padding:6px 9px}
+.academic-directory .analytics-filter button[aria-pressed=true]{background:#183762;color:white}
+.academic-directory .analytics-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr));gap:8px}
+.academic-directory .analytics-metrics dd{font-size:18px}
+.academic-directory .analytics-table{overflow-x:auto}
+.academic-directory .analytics-table>table>thead>tr>th>button{border:0;background:none;white-space:nowrap;padding:2px;min-height:30px}
+.academic-directory button:not(:disabled){cursor:pointer}
+.academic-directory button:disabled{opacity:.55}
+.analytics-metrics .academic-open{text-align:left;border:1px solid #8da2b8;border-radius:6px;padding:12px;cursor:pointer;background:#fff;color:inherit}
+.analytics-metrics .academic-open:hover{background:#edf3f8}

@@ -32,7 +32,7 @@ export function selectAttempts(rows:Fact[],mode:string){
  }));
 }
 export function csv(rows:Fact[]){
- const cols=Array.from(new Set(rows.flatMap(x=>Object.keys(x)))).filter(k=>!['answers','at'].includes(k));
+ const cols=Array.from(new Set(rows.flatMap(x=>Object.keys(x)))).filter(k=>!['answers','at','account','accountId','user_id','name','email','display_name'].includes(k));
  const cell=(v:unknown)=>{const s=String(v??'');return '"'+(/^[\s]*[=+@-]/.test(s)?"'":"")+s.replaceAll('"','""')+'"'};
  return [cols.map(cell).join(','),...rows.map(x=>cols.map(k=>cell(x[k])).join(','))].join('\r\n');
 }
