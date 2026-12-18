@@ -9,3 +9,7 @@ it('separates retakes',()=>{
 it('excludes answers and quotes spreadsheet formulas',()=>{
  const c=csv([{...x,answers:'private',subject:' =cmd'}]);expect(c).not.toContain('private');expect(c).toContain("' =cmd");
 });
+it('combines variants while preserving different elective subjects',()=>{
+ const rows=['기하 · 홀수형','기하 · 짝수형','미적분 · 공통'].map((variant,score)=>({...x,variant,score,paper:'math'}));
+ expect(selectAttempts(rows,'최고').map(r=>r.score)).toEqual([1,2]);
+});

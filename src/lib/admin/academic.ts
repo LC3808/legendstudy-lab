@@ -22,9 +22,11 @@ export function duration(rows:Fact[]){
  }
  return ms;
 }
+export const elective=(r:Fact)=>String(r.variant??'').replace(/(?:^| *· *)(?:홀수형|짝수형|공통)$/,'').trim();
+export const course=(r:Fact)=>[r.subject,elective(r)].filter(Boolean).join(' · ');
 export function selectAttempts(rows:Fact[],mode:string){
  if(mode==='전체')return rows;
- return groups(rows,r=>JSON.stringify([r.sid,r.paper,r.max])).map(([,a])=>a.reduce((x,y)=>{
+ return groups(rows,r=>JSON.stringify([r.sid,r.paper,elective(r),r.max])).map(([,a])=>a.reduce((x,y)=>{
   if(mode==='최고'&&x.score!==y.score)return (x.score??-1)>(y.score??-1)?x:y;
   return (Date.parse(x.at)>Date.parse(y.at))===(mode!=='최초')?x:y;
  }));
