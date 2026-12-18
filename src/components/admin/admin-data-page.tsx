@@ -1,4 +1,5 @@
 'use client';
+import {AcademicDashboard} from './academic-panel';
 import Link from 'next/link';
 import {AppUsagePage} from './app-usage-report';
 import {AdminLearningRankings} from './admin-learning-rankings';
@@ -85,7 +86,7 @@ function StudyAnalysis(){
    <AdminPanel title="학년별 공부 시간"><div className="admin-table-scroll"><table className="admin-table"><thead><tr><th scope="col">학년</th><th scope="col">기록자</th><th scope="col">공부 시간</th><th scope="col">1인당 평균</th></tr></thead><tbody>{[...data.grades].sort((a,b)=>['1','2','3','retaker','unknown'].indexOf(a.grade)-['1','2','3','retaker','unknown'].indexOf(b.grade)).map(g=><tr key={g.grade}><td>{studyGradeNames[g.grade]??g.grade}</td><td>{g.users}명</td><td>{formatStudyTime(g.ms)}</td><td>{formatStudyTime(g.users?g.ms/g.users:0)}</td></tr>)}</tbody></table></div><p className="admin-muted">완료·동기화된 실제 활동 구간만 합산합니다. 일시정지 등 중복 시간은 제외하며, 학년은 현재 프로필 기준입니다. 미기록 공부는 포함하지 않습니다.</p></AdminPanel>
   </>:null}
   <SchoolStudy window={window} grade={grade}/>
-  <AdminPanel title="성적대별 공부 시간 — 내신·모의고사 (데이터 연동 후)"><p>내신 등급대별·모의고사 등급대별 평균 공부 시간은 성적 데이터가 연동되면 제공합니다. 현재 성적 데이터는 미연동 상태입니다(<Link href="/admin/data/scores/">성적·학습 분석 — NOT_IMPLEMENTED</Link>). 연동 후 「내신 N등급대 주당 평균 공부시간」 같은 통계와, 학생 자극용 메시지(배지·주간 목표) 기준값으로 사용할 수 있습니다.</p></AdminPanel>
+<Link href="/admin/data/scores/">성적과 공부 시간 비교 · CSV</Link>
   <AdminPanel title="집계 해석"><p>동기화 완료·학습 합산 대상 구간만 집계합니다. 동일 학생의 겹치는 시간은 합치고 선택 기간 경계에서 자릅니다. 미기록은 공부하지 않았다는 뜻이 아닙니다. 개인별 기록은 권한이 확인된 회원 상세에서 확인하세요.</p><Link href="/admin/members/">회원 상세 / Student 360</Link></AdminPanel>
  </div>;
 }
@@ -102,6 +103,7 @@ function Learning({section}:{section:string}){
  {!window?<AdminPanel title="올바른 기간을 선택해 주세요"/>:!current?<AdminLoading/>:current.error?<AdminErrorPanel kind={current.error}/>:current.data?<>
  <p>출처: Supabase 학습 원장 · 조회 시각 {new Date(current.data.as_of).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} KST · {current.data.state}</p>
  <p>기록이 있는 모든 학생을 집계합니다. 0은 기록 없음, 미확인은 조회값 없음입니다.</p>
+{section==='learning'&&<Link href='/admin/data/scores/'>학습·성적 통합 분석 및 CSV</Link>}
  {section==='learning'?<LearningSummary data={current.data}/>:<div className="learning-kpi-groups">{[
   {title:'입시 관심',keys:['targets','applications']},
   {title:'자료 이용',keys:['saved','recent']},
@@ -128,7 +130,7 @@ export function AdminDataPage({section}:{section:string}){
 
 
  if(section==='samples')return <AdminPanel title="기존 첨삭 품질 검수"><p>원본 답안과 평가 결과는 기존 검수 전용 권한으로 조회합니다. 일반 운영자 권한을 품질 열람 권한으로 확대하지 않습니다.</p><Link href="/ql/">실제 답안·재첨삭 비교 검수 →</Link><p><Link href="/ql/">품질 판정 기록 →</Link></p></AdminPanel>;
- if(section==='scores')return <AdminPanel title="성적·학습 분석 — NOT_IMPLEMENTED"><p>Student 360의 academic_performance는 현재 null 계약입니다. 개인 연습 점수를 공식 성적으로 환산하지 않습니다. 비교 가능한 성적 집계와 별도 권한·조회 감사 계약이 필요합니다.</p></AdminPanel>;
+ if(section==='scores')return <AcademicDashboard/>;
  if(section==='verification')return <AdminPanel title="베타 검증 — NOT_TESTED"><p>자동 테스트 결과와 실제 사용자 평가 E2E는 다릅니다. TEST Gateway·Provider 승인·실기기 검수를 완료하기 전에는 출시 PASS로 표시하지 않습니다.</p><Link href="/admin/beta/">베타 설정 확인</Link><p><Link href="/admin/beta/failures/">실패·복구 기록 확인</Link></p></AdminPanel>;
  if(section==='study')return <StudyAnalysis/>;
  return <Learning section={section}/>;

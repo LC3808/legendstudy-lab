@@ -1,4 +1,5 @@
 'use client';
+import {AcademicPanel} from './academic-panel';
 import type {Student360} from '@/lib/admin/student360';
 import {eventLabels,type EventKind} from '@/lib/my/foundation';
 import {formatStudyTime as studyDuration} from '@/lib/admin/study-time';
@@ -12,6 +13,7 @@ export function Student360Panel({accountId}:{accountId:string}){
   <h4 className="admin-subhead">공부 시간·지원 현황</h4>
   <dl className="admin-detail__grid"><div className="admin-detail__row"><dt>현재 상태</dt><dd>{d.status?labels[d.status]:'설정 안 함'}</dd></div>
   <div className="admin-detail__row"><dt>학습시간</dt><dd>오늘 {studyDuration(d.study.today_ms)} · 이번 주 {studyDuration(d.study.week_ms)} · 최근 30일 {studyDuration(d.study.last30_ms)}</dd></div></dl>
+  <p>희망 전공 · {d.major||"미등록"}</p><AcademicPanel facts={d.facts??[]} key={accountId}/>
   <h4 className="admin-subhead">지원 내역</h4>
   {d.applications.items.length?<ul>{d.applications.items.map(a=><li key={a.id}>{a.admission_year}학년도 · {a.university_name_snapshot} · {a.intended_division} · {a.admission_name} · {a.latest_event?eventLabels[a.latest_event.kind as EventKind]??'결과 미입력':'결과 미입력'}</li>)}</ul>:<p>등록된 지원 내역이 없습니다.</p>}
   {d.applications.has_more&&<p>최근 25개 내역을 표시합니다.</p>}

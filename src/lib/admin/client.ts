@@ -254,7 +254,12 @@ export function createAdminClient(client: AdminRpcClient): AdminClient {
     async student360(accountId: string): Promise<Student360> {
       await requireSession();
       if (!accountId) throw new AdminError("INVALID_REQUEST");
-      return parseStudent360(await callRpc("admin_student360", {p_account_id:accountId}));
+      try {
+        return parseStudent360(await callRpc("admin_student360", {p_account_id:accountId,p_include_academic:true}));
+      } catch (e) {
+        if (!(e instanceof AdminError) || e.kind !== "NOT_INSTALLED") throw e;
+        return parseStudent360(await callRpc("admin_student360", {p_account_id:accountId}));
+      }
     },
 
     async memberDetail(accountId: string): Promise<AdminMemberDetail> {
