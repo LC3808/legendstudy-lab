@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import {fireEvent,screen,render,waitFor} from "@testing-library/react";
-import {expect,it,vi} from "vitest";
+import {cleanup,fireEvent,screen,render,waitFor} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
 import {SchoolPapers} from "./school-papers";
 
+afterEach(cleanup);
 const rpc=vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/browser-auth-client",()=>({getBrowserAuthClient:()=>({rpc})}));
 vi.mock("@/lib/my/data",()=>({assertOwner:async()=>{},readMyProfile:async()=>({neis_office_code:"Z",neis_school_code:"001",grade_level:2})}));
@@ -35,4 +36,16 @@ it("allows a private lesson without an exam and removes files before sending",as
  expect(submit).toBeEnabled();
  fireEvent.click(screen.getByText("첨부 삭제"));
  expect(submit).toBeDisabled();
+});
+
+it.each(["일본어","기술·가정","정보","로봇 설계 실습"])("searches and offers PDF actions without generation for %s",async subject=>{
+ rpc.mockResolvedValueOnce({data:[{id:"paper",subject,material_role:"question",exam_name:"기말",ai_allowed:true}]});
+ render(<SchoolPapers owner="fixture"/>);
+ const search=await screen.findByText("검수학교 기출문제");
+ fireEvent.change(screen.getByLabelText("과목 검색"),{target:{value:subject}});
+ fireEvent.click(search);
+ expect(await screen.findByText("시험지 보기")).toBeEnabled();
+ expect(screen.getByText("다운로드")).toBeEnabled();
+ expect(screen.queryByText("응용 문제 만들기")).toBeNull();
+ expect(rpc).toHaveBeenLastCalledWith("school_exam_search",{p_own:false,p_filters:{office_code:"Z",school_code:"001",subject}});
 });
