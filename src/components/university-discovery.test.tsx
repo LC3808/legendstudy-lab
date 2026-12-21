@@ -120,3 +120,10 @@ it('excludes the seven permanently unsupported universities even through search'
  fireEvent.change(screen.getByLabelText('대학 검색'),{target:{value:'서울과학기술'}});
  expect(screen.getByRole('link',{name:'서울과학기술대학교'})).toBeVisible();
 });
+
+it('opens public university material for signed-out visitors without promising grading',async()=>{
+ availability.status='guest';
+ render(<UniversityDiscovery essayFirst/>);
+ expect(await screen.findByRole('link',{name:'서강대학교 자료 보기'})).toHaveAttribute('href','/essay-lab/universities/sogang');
+ expect(screen.queryByText(/다시 시도|첨삭 시작하기/)).toBeNull();
+});

@@ -206,8 +206,12 @@ if (fs.existsSync(checkoutComponent)) {
   if (!/<PlanCard\s/.test(source)) {
     errors.push("checkout must render the same product card as /pricing/");
   }
-  // The Owner removed the test-environment narration from the checkout.
-  if (/테스트 결제 환경/.test(source)) {
+  // Exclude only the explicitly gated no-charge notice, never LIVE copy.
+  const buyerSource = source.replace(
+    "const testNotice = signedIn === true && available && (runtime?.state === 'TEST' || runtime?.state === 'REVIEW') ? <p className=\"checkout-notice\" role=\"note\"><strong>테스트 결제 환경</strong>",
+    "restrictedReviewNotice",
+  );
+  if (/테스트 결제 환경/.test(buyerSource)) {
     errors.push("checkout must not narrate the test environment to a buyer");
   }
 }
@@ -510,6 +514,10 @@ for (const file of adminFiles) {
   // Keep these exemptions scoped to the existing modules and exact receivers.
   const databaseSource = relative === "src/components/admin/admin-data-table.tsx"
     ? source.replace(/\burl\.searchParams\.delete\(/g, "localQueryCleanup(")
+    : relative === "src/components/admin/academic-panel.tsx"
+      ? source.replace("url.searchParams.delete('kind')", "localQueryCleanup()")
+    : relative === "src/components/admin/admin-members-view.tsx"
+      ? source.replace("url.searchParams.delete('member')", "localQueryCleanup()")
     : relative === "src/lib/admin/school-resolution.ts" && /const cache = new Map</.test(source)
       ? source.replace(/\bcache\.delete\(/g, "localCacheEviction(") : source;
   if (/\.(insert|update|upsert|delete)\(/.test(databaseSource)) {

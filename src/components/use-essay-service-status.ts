@@ -25,6 +25,6 @@ export function useEssayServiceStatus(){
   return()=>{active=false;clearTimeout(timeout);abort.abort();};
  },[client,owner,attempt]);
  // No focus-triggered overlap. Each retry cancels the preceding generation.
- const status=!owner?(authStatus==='loading'?'loading':'error'):result&&result.owner===owner?result.status:'loading';
+ const status=!owner?(authStatus==='loading'?'loading':authStatus==='anonymous'?'guest':'error'):result&&result.owner===owner?result.status:'loading';
  return {status,universities:result&&result.owner===owner?result.universities:new Set<string>(),retry:()=>{setResult(null);retry();}};
 }

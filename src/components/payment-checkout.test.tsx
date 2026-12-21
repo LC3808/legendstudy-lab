@@ -67,6 +67,13 @@ describe('checkout surface', () => {
     expect(within(summary).getByText(/최초 첨삭 1회/)).toBeTruthy();
   });
 
+  it.each([['LIVE',true,false],['REVIEW',false,false],['REVIEW',true,true]] as const)('gates no-charge copy for %s consumer %s',async(state,consumer,show)=>{
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json({state,consumer_purchase:consumer})));
+    render(<PaymentCheckout/>);
+    await waitFor(()=>expect(screen.getByText('결제하기').hasAttribute('disabled')).toBe(!consumer));
+    expect(Boolean(screen.queryByText(/테스트 결제 환경/))).toBe(show);
+  });
+
   it('requires a login before the order can be created', async () => {
     client = signedOut;
     const f = runtime('TEST');
