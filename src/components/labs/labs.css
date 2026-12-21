@@ -153,6 +153,24 @@
 .student-lab .question b {
   width: 32px;
 }
+.student-lab .material-toolbar,
+.student-lab .material-toolbar label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.student-lab .material-toolbar {
+  margin-bottom: 12px;
+}
+.student-lab .material-toolbar input {
+  width: 4em;
+  padding-inline: 6px;
+}
+.student-lab .material-toolbar button {
+  min-width: 44px;
+  padding-inline: 8px;
+}
 .student-lab .material-pdf-scroll {
   max-height: 68vh;
   overflow: auto;
@@ -227,8 +245,5 @@
   }
   .student-lab .row {
     gap: 10px;
-  }
-  .student-lab .material-toolbar {
-    flex-wrap: wrap;
   }
 }
