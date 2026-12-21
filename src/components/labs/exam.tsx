@@ -439,7 +439,7 @@ function Records({
                 )}
               </div>
               {records.map((r) => (
-                <div className="row" key={r.attempt_id || r.id}>
+                <div className="row exam-record" key={r.attempt_id || r.id}>
                   <strong className="grow">
                     {r.subject_label} · {r.paper_variant}
                     <small>
@@ -447,30 +447,33 @@ function Records({
                       {new Date(r.submitted_at).toLocaleDateString("ko-KR")}
                     </small>
                   </strong>
-                  <span>
-                    {r.raw_score ?? "—"} / {r.max_score}점
-                  </span>
-                  <b>{grade(r)}</b>
-                  {id &&
-                    (r.attempt_id ? (
-                      <>
-                        <a
-                          className="action"
-                          href={base + "results/?attempt=" + r.attempt_id}
-                        >
-                          채점 결과
-                        </a>
-                        {wrongEnabled && (
+                  <div className="exam-values">
+                    <span>{r.raw_score ?? "—"} / {r.max_score}점</span>
+                    <b>{grade(r)}</b>
+                  </div>
+                  {id && (
+                    <div className="exam-actions">
+                      {r.attempt_id ? (
+                        <>
                           <a
-                            href={base + "wrong-notes/?attempt=" + r.attempt_id}
+                            className="action"
+                            href={base + "results/?attempt=" + r.attempt_id}
                           >
-                            오답노트
+                            채점 결과
                           </a>
-                        )}
-                      </>
-                    ) : (
-                      <button onClick={() => set(r)}>수정 · 삭제</button>
-                    ))}
+                          {wrongEnabled && (
+                            <a
+                              href={base + "wrong-notes/?attempt=" + r.attempt_id}
+                            >
+                              오답노트
+                            </a>
+                          )}
+                        </>
+                      ) : (
+                        <button onClick={() => set(r)}>수정 · 삭제</button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </section>

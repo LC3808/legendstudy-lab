@@ -375,8 +375,9 @@ export function Results({ api, params }: View) {
             <h2>
               {row.exam_title} · {row.subject_label}
             </h2>
-            <h3>
-              {r.raw_score} / {r.max_score}점　{grade(row)}
+            <h3 className="exam-values">
+              <span>{r.raw_score} / {r.max_score}점</span>
+              <span>{grade(row)}</span>
             </h3>
             <p>
               {row.grade_kind === "estimated"
