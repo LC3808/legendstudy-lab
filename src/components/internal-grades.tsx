@@ -1,5 +1,6 @@
 "use client";
 
+import {SchoolPapers} from "./school-papers";
 import { useEffect, useState, type FormEvent } from "react";
 import { getBrowserAuthClient } from "@/lib/browser-auth-client";
 
@@ -27,6 +28,7 @@ function GradeEditor({owner}: {owner: string}) {
   const [editing, edit] = useState<Row>();
   const [busy, setBusy] = useState(true);
   const [message, report] = useState("");
+  const [papers,setPapers]=useState(false);
   const [ready, enable] = useState(false);
   const client = getBrowserAuthClient()!;
   useEffect(() => {
@@ -34,6 +36,7 @@ function GradeEditor({owner}: {owner: string}) {
     void (async () => {
       const caps = await client.rpc("internal_lab_capabilities");
       if (!active || !caps.data?.grades) return;
+      setPapers(caps.data.school_exams===true);
       const result = await client.rpc("internal_grade_list");
       if (!active) return;
       if (result.error) {report("성적을 불러오지 못했어요.");return;}
@@ -109,6 +112,7 @@ function GradeEditor({owner}: {owner: string}) {
         </div>
       </fieldset>
     </form><p role="status">{message}</p>
+    {papers&&<SchoolPapers owner={owner}/>}
   </div>;
 }
 
