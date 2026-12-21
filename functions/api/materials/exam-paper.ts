@@ -35,11 +35,12 @@ export async function onRequestPost({
       !/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)
     )
       return fail(400);
+    // Workers only supports manual or follow. Reject redirects at each .ok check.
     const api = (path: string, init: RequestInit = {}) =>
       fetch(legendStudySupabaseUrl + path, {
         ...init,
         headers,
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(20000),
       });
     if (!(await api("/auth/v1/user")).ok) return fail(401);
@@ -70,7 +71,7 @@ export async function onRequestPost({
     )
       return fail(403);
     const pdf = await fetch(url, {
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(25000),
     });
     if (!pdf.ok || Number(pdf.headers.get("content-length")) > 33554432)

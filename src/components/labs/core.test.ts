@@ -96,4 +96,33 @@ describe("LAB contracts", () => {
       expect((await onRequestPost({ request, env })).status).toBe(code);
     }
   });
+  it.each([200, 302])("uses Workers-compatible PDF fetch and rejects redirects (%i)", async (status) => {
+    const id = "01234567-89ab-cdef-0123-456789abcdef";
+    const env = {
+      MATH_SUPABASE_URL: legendStudySupabaseUrl,
+      MATH_SUPABASE_PUBLISHABLE_KEY: "test",
+    };
+    const request = new Request("https://lab.legendstudy.com/api/materials/exam-paper", {
+      method: "POST",
+      headers: { origin: "https://lab.legendstudy.com", Authorization: "Bearer test" },
+      body: JSON.stringify({ id }),
+    });
+    const mock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json([{ id }]))
+      .mockResolvedValueOnce(Response.json({
+        status: "resolved", resource_id: id, kind: "pdf",
+        target: "https://blog.kakaocdn.net/dna/a/b/test.pdf",
+      }))
+      .mockResolvedValueOnce(new Response("%PDF-1.7", { status }));
+    try {
+      const response = await onRequestPost({ request, env });
+      expect(response.status).toBe(status === 200 ? 200 : 502);
+      expect(mock.mock.calls).toHaveLength(4);
+      for (const [, init] of mock.mock.calls) expect(init?.redirect).toBe("manual");
+      expect(mock.mock.calls[3][1]?.headers).toBeUndefined();
+    } finally {
+      mock.mockRestore();
+    }
+  });
 });

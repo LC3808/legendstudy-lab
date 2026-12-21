@@ -247,7 +247,10 @@ function Manual({
         p_owner: api.owner,
         p_payload: { ...payload, request_id: api.request(payload) },
       });
-      router.push(base + "records/detail/?id=" + options[0].exam);
+      const detail = base + "records/detail/?id=" + options[0].exam;
+      // The edited record may already be open. Reload its client-side RPC data.
+      if (edit) location.assign(detail);
+      else router.push(detail);
     });
   }
   return (
