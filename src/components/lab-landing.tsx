@@ -19,7 +19,7 @@ const labs = [
   {
     no: "02",
     title: "수능 LAB",
-    copy: "성적의 변화와 현재 위치를 확인합니다.",
+    copy: "모의고사와 수능을 채점하고 성적을 기록하세요.",
   },
   {
     no: "03",
@@ -73,45 +73,55 @@ export function LabLanding() {
           <div className="ll-hero__support">
             <p>점수 하나만으로 학생의 가능성을 설명할 수는 없습니다.</p>
             <p>
-              내신과 모의고사·수능, 그리고 논술까지. 흩어진 입시 데이터를 연결해 지금의 위치를
-              이해하고 다음 선택을 더 명확하게 만듭니다.
+              내신과 모의고사·수능, 그리고 논술까지. 흩어진 입시 데이터를 연결해
+              지금의 위치를 이해하고 다음 선택을 더 명확하게 만듭니다.
             </p>
           </div>
         </div>
         <DataTrackGraphic />
       </section>
 
-      <section className="ll-labs ll-wrap" id="three-labs" aria-labelledby="three-labs-title">
+      <section
+        className="ll-labs ll-wrap"
+        id="three-labs"
+        aria-labelledby="three-labs-title"
+      >
         <div className="ll-section-heading">
           <p className="ll-eyebrow">Three LABs</p>
-          <h2 className="ll-section-title" id="three-labs-title">내신부터 수시모집과 수능까지, 학생의 대입 성공을 이해하는 세 가지 축</h2>
+          <h2 className="ll-section-title" id="three-labs-title">
+            나에게 필요한 LAB
+          </h2>
         </div>
-        <div className="ll-labs__grid" aria-label="LegendStudy LAB의 세 가지 분석 축">
-          {labs.map((lab) => (
+        <div
+          className="ll-labs__grid"
+          aria-label="LegendStudy LAB의 세 가지 분석 축"
+        >
+          {labs.map((lab, index) => (
             <article key={lab.no} className="ll-lab">
               <span className="ll-lab__no">{lab.no}</span>
               <h3>{lab.title}</h3>
               <p className="ll-lab__copy">{lab.copy}</p>
+              <a
+                className="lab-enter"
+                href={
+                  ["/score-analysis/", "/exam-analysis/", "/essay-lab/"][index]
+                }
+              >
+                {lab.title} 바로가기 →
+              </a>
             </article>
           ))}
         </div>
       </section>
 
-      <section className="ll-connect ll-wrap" aria-labelledby="connect-title">
-        <div className="ll-connect__intro">
-          <p className="ll-eyebrow">Connected Data</p>
-          <h2 className="ll-section-title" id="connect-title">연결된 데이터가 합격 가능성을 높입니다.</h2>
-          <p className="ll-connect__copy">
-            내신, 모의고사·수능, 논술을 따로 보지 않습니다. 기록이 쌓일수록 현재 위치와 다음에
-            보완할 것이 더 선명해집니다.
-          </p>
-        </div>
-      </section>
-
       <section className="ll-cta ll-wrap" aria-labelledby="cta-title">
-        <h2 className="ll-section-title" id="cta-title">이제, 나의 기록을 쌓아보세요.</h2>
+        <h2 className="ll-section-title" id="cta-title">
+          이제, 나의 기록을 쌓아보세요.
+        </h2>
         <div className="ll-cta__actions">
-          <PersonalEntry className="ll-btn ll-btn--navy">레전드스터디 계정으로 시작하기 <span aria-hidden="true">→</span></PersonalEntry>
+          <PersonalEntry className="ll-btn ll-btn--navy">
+            레전드스터디 계정으로 시작하기 <span aria-hidden="true">→</span>
+          </PersonalEntry>
         </div>
       </section>
     </div>

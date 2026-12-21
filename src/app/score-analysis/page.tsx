@@ -1,5 +1,9 @@
-import { ScoreLabLanding } from "@/components/score-lab-landing";
+import { StudentLab } from "@/components/labs/student";
 import { buildMetadata } from "@/lib/brand";
-
-export const metadata = buildMetadata("내신 LAB", "관심 대학을 기준으로 나의 성적을 살펴보세요.");
-export default function Page() { return <ScoreLabLanding />; }
+export const metadata = buildMetadata(
+  "내신 LAB",
+  "시험과 성적 기록을 한곳에서 관리하세요.",
+);
+export default function Page() {
+  return <StudentLab area="score" page="" />;
+}

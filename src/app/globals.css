@@ -1895,3 +1895,22 @@ body:has(.pricing-page), body:has(.refund-page) { min-width: 0; }
 .pricing-page .pricing-faq details,
 .pricing-page .contact-list__item { background: #fff; }
 .pricing-page .pricing-promo__row input { background: #fff; }
+
+.site-nav a[aria-current=page],.site-shell .site-nav a[aria-current=page]{color:#2563eb;background:#eff6ff}
+.lab-toggle{display:none}
+.lab-enter{display:inline-flex;padding:12px 18px;background:#2563eb;color:white;border-radius:10px;font-weight:700;margin-top:18px}
+@media(max-width:767px){
+.site-header .site-header__inner{flex-wrap:wrap;height:auto;padding-block:10px}
+.lab-toggle{display:block;font-weight:700;padding:10px 5px;font-size:14px}
+.site-header #primary-nav{width:100%;order:5;flex-wrap:wrap}
+.site-header #primary-nav[data-open=false]{display:none}
+.site-header #primary-nav[data-open=true]{display:grid;grid-template-columns:1fr 1fr}
+}
+.site-shell:has(.student-lab),.site-shell .lab-landing{background:#f8fafc}
+.lab-landing .ll-hero{padding-block:clamp(2rem,4vw,4rem);min-height:auto}
+.lab-landing .ll-labs{padding-block:24px}
+.lab-landing .ll-labs__grid{margin-top:22px}
+.lab-landing .ll-labs .ll-section-title{font-size:1.65rem}
+.lab-landing .ll-data-tracks{background:#eff6ff;box-shadow:none}
+.lab-landing .ll-cta .ll-btn{background:#2563eb;color:white}
+.student-lab :focus-visible,.lab-enter:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
