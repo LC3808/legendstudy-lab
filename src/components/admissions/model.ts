@@ -93,7 +93,10 @@ export function goalError(goals: Goal[], current?: string) {
     tracks: string[],
   ) => {
     if (tracks.length > 5) return "관심 전형은 5개까지 선택할 수 있어요.";
-    if (others.length >= 40) return "목표는 40개까지 등록할 수 있어요.";
+    if (
+      (unit || manual.trim()) &&
+      others.filter((g) => g.unit_id || g.manual_unit).length >= 40
+    ) return "모집단위는 40개까지 등록할 수 있어요.";
     if (new Set([...others.map((g) => g.university_id), school]).size > 20)
       return "목표 대학은 20개까지 등록할 수 있어요.";
     const clean = (s?: string | null) =>

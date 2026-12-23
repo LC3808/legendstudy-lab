@@ -27,8 +27,10 @@ describe("입시 LAB", () => {
     const goals = Array.from({ length: 20 }, (_, i) => goal(i));
     expect(goalError(goals)("21", 2028, "", "", "", [])).toContain("20");
     expect(goalError(goals)("1", 2028, "", "other", "", [])).toBeUndefined();
+    const full = [...goals, ...goals].map((g, i) => ({ ...g, unit_id: String(i) }));
+    expect(goalError(full)("1", 2028, "", "", "", [])).toBeUndefined();
     expect(
-      goalError([...goals, ...goals])("1", 2028, "", "other", "", []),
+      goalError(full)("1", 2028, "", "other", "", []),
     ).toContain("40");
     expect(
       goalError([])("1", 2028, "", "other", "", Array(6).fill("id")),

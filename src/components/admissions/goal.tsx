@@ -104,7 +104,7 @@ export function GoalEditor({
           : m.includes("GOAL_DUPLICATE")
             ? "이미 등록한 목표입니다. 나의 입시에서 편집해 주세요."
             : m.includes("GOAL_LIMIT")
-              ? "목표 대학 20개 또는 목표 40개 한도에 도달했습니다."
+              ? "목표 대학 20개 또는 모집단위 40개 한도에 도달했습니다."
               : "저장하지 못했습니다. 선택을 확인하고 다시 시도해 주세요.",
       );
       refresh();
