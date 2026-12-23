@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { publicHistory, type DTO } from "./outcomes";
 vi.mock("./shared", () => ({}));
@@ -61,3 +62,28 @@ it("rejects duplicate or withheld years", () => {
   dto.metric_rows[2][3] = "not_disclosed";
   expect(publicHistory(dto)).toEqual([]);
 });
+
+it("rejects missing or conflicting explicit series identifiers", () => {
+  const dto = sample();
+  dto.comparison_contracts![0].official_series_id = null;
+  expect(publicHistory(dto)).toEqual([]);
+  dto.comparison_contracts![0].official_series_id = "a";
+  dto.metric_rows[1][9] = 1;
+  expect(publicHistory(dto)).toEqual([]);
+  dto.comparison_contracts!.push({...dto.comparison_contracts![0],official_series_id:"b"});
+  expect(publicHistory(dto)).toEqual([]);
+});
+if (process.env.TRACK_C_HISTORY) {
+  it("reads every private official history DTO", () => {
+    const data: DTO[] = JSON.parse(readFileSync(process.env.TRACK_C_HISTORY!, "utf8"));
+    expect(data).toHaveLength(53);
+    for (const dto of data) {
+      const graphs = publicHistory(dto);
+      expect(graphs).toHaveLength(2);
+      for (const series of graphs) {
+        expect(series.map((r) => r.route.admission_year)).toEqual([2025, 2026]);
+        expect(series.every((r) => r.contract?.comparison_allowed === false)).toBe(true);
+      }
+    }
+  });
+}

@@ -44,6 +44,8 @@ export type DTO = {
     number | null,
   ][];
   comparison_contracts?: {
+    official_series_id?: string | null;
+    series_note?: string;
     comparison_allowed: boolean;
     grade_regime: string;
     rule_revision_id?: string;
@@ -120,6 +122,10 @@ export function publicHistory(data: DTO) {
     .filter(
       (g) =>
         g.length > 1 &&
+        (g.every((r) => !Object.hasOwn(r.contract ?? {}, "official_series_id")) ||
+          g.every((r) => typeof r.contract?.official_series_id === "string" &&
+            r.contract.official_series_id.trim() !== "" &&
+            r.contract.official_series_id === g[0].contract?.official_series_id)) &&
         new Set(g.map((r) => r.route.admission_year)).size === g.length &&
         g.every(
           (r) =>
@@ -198,6 +204,7 @@ export function PublishedOutcomes({ data }: { data: DTO }) {
           <figcaption>
             {g[0].route.unit} · {g[0].route.track} · {labels[g[0].key]}
           </figcaption>
+          {g[0].contract?.series_note && <p>{g[0].contract.series_note}</p>}
           {g.map((x) => (
             <div key={x.route.admission_year}>
               <button
