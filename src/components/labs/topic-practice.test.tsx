@@ -126,7 +126,7 @@ if (file && paths) {
     fireEvent.click(screen.getByText("연습 채점하기"));
     await screen.findByRole("alert");
     fireEvent.click(screen.getByText("연습 채점하기"));
-    expect(await screen.findByText("정답이에요")).toBeVisible();
+    expect(await screen.findByText("정답입니다.")).toBeVisible();
     const calls = rpc.mock.calls.filter((c) => c[0] === "app96_m9");
     expect(calls[1][1]).toEqual({
       p_owner: "student",
@@ -142,7 +142,7 @@ if (file && paths) {
       p_attempt: "attempt",
       p_owner: "student",
     });
-    fireEvent.click(screen.getByText("정답과 해설"));
+    fireEvent.click(screen.getByText("해설 보기"));
     expect(await screen.findByText("확인 " + next.solution_page)).toBeVisible();
     expect(fetch).toHaveBeenLastCalledWith(
       "/api/materials/exam-paper",
@@ -162,7 +162,12 @@ if (file && paths) {
   });
 }
 
-async function sample(duplicate = false, blocked = false, mixed = false) {
+async function sample(
+  duplicate = false,
+  blocked = false,
+  mixed = false,
+  wrong = false,
+) {
   const bytes = Buffer.from("%PDF-synthetic");
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal(
@@ -316,13 +321,17 @@ async function sample(duplicate = false, blocked = false, mixed = false) {
     }
     if (p.p_action === "submit") {
       set.done++;
-      set.hits++;
+      const correct = !(wrong && set.done === 1);
+      if (correct) set.hits++;
+      const answer = p.p_answer;
+      const accepted = correct ? [answer] : [13];
+      Object.assign(set.questions[set.done - 1], { answer, correct, accepted });
       data.sets = [{ ...set }];
       return {
         state: "graded",
-        answer: p.p_answer,
-        correct: true,
-        accepted: [p.p_answer],
+        answer,
+        correct,
+        accepted,
         related: true,
         set: { ...set },
       };
@@ -377,20 +386,20 @@ it("supports dynamic axes, growth, passage, numeric submissions and resuming a s
   fireEvent.change(screen.getByLabelText("세부 분석"), {
     target: { value: "교차" },
   });
-  expect(screen.getByText("교차 분석 정답률")).toBeVisible();
+  expect(screen.getByText("세부 분석 정답률")).toBeVisible();
   fireEvent.click(screen.getByText("전체 연습 결과"));
   expect(screen.getByText(/아직 연습하지 않은 유형/)).toBeVisible();
   fireEvent.click(screen.getByText("5문항 맞춤 세트"));
   await screen.findByText("확인 2");
   expect(screen.getByLabelText("단답형 답안")).toBeDisabled();
-  expect(screen.queryByText("정답과 해설")).toBeNull();
-  fireEvent.click(screen.getByText("3번 문제 3쪽"));
+  expect(screen.queryByText("해설 보기")).toBeNull();
+  fireEvent.click(screen.getByText("문항으로 · 3번"));
   await screen.findByText("확인 3");
   fireEvent.change(screen.getByLabelText("단답형 답안"), {
     target: { value: "0" },
   });
   fireEvent.click(screen.getByText("연습 채점하기"));
-  await screen.findByText("정답이에요");
+  await screen.findByText("정답입니다.");
   expect(rpc).toHaveBeenCalledWith(
     "app96_m9_session",
     expect.objectContaining({
@@ -401,12 +410,12 @@ it("supports dynamic axes, growth, passage, numeric submissions and resuming a s
       p_answer: 0,
     }),
   );
-  expect(screen.queryByText("정답과 해설")).toBeNull();
+  expect(screen.queryByText("해설 보기")).toBeNull();
   expect(screen.getByText(/같은 해설에/)).toBeVisible();
   fireEvent.click(screen.getByText("다음 문제"));
   await screen.findByText("확인 2");
   expect(screen.getByText("맞춤 세트 · 2 / 5문항")).toBeVisible();
-  fireEvent.click(screen.getByText("단원별"));
+  fireEvent.click(screen.getByText("문제 선택으로 돌아가기"));
   fireEvent.click(screen.getByText(/1\/5 이어 풀기/));
   await screen.findByText("확인 2");
   expect(screen.getByText("4번 내 답")).toBeVisible();
@@ -414,19 +423,19 @@ it("supports dynamic axes, growth, passage, numeric submissions and resuming a s
     p_resource: "paper",
   });
   for (let n = 4; n <= 7; n++) {
-    fireEvent.click(screen.getByText(n + "번 문제 3쪽"));
+    fireEvent.click(screen.getByText("문항으로 · " + n + "번"));
     await screen.findByText("확인 3");
     fireEvent.click(screen.getByText("1"));
     fireEvent.click(screen.getByText("연습 채점하기"));
-    await screen.findByText("정답이에요");
+    await screen.findByText("정답입니다.");
     if (n < 7) {
-      expect(screen.queryByText("정답과 해설")).toBeNull();
+      expect(screen.queryByText("해설 보기")).toBeNull();
       fireEvent.click(screen.getByText("다음 문제"));
       await screen.findByText("확인 2");
     }
   }
   expect(screen.getByText(/세트 완료 · 연습 결과/)).toBeVisible();
-  fireEvent.click(screen.getByText("정답과 해설"));
+  fireEvent.click(screen.getByText("해설 보기"));
   await waitFor(() =>
     expect(rpc).toHaveBeenCalledWith(
       "app96_m9_session",
@@ -435,6 +444,9 @@ it("supports dynamic axes, growth, passage, numeric submissions and resuming a s
   );
   expect(fetch).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByText(/세트 완료 · 연습 결과/));
+  expect(screen.getByText("맞춤 세트 연습 결과")).toBeVisible();
+  expect(screen.getByText("100%")).toBeVisible();
+  fireEvent.click(screen.getByText("학습 분석으로 돌아가기"));
   expect(screen.getByText(/연계 5문항 완료/)).toBeVisible();
 });
 
@@ -467,4 +479,173 @@ it("blocks cross-purpose responses", async () => {
   fireEvent.click(screen.getByText("3문항 맞춤 세트"));
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(screen.queryByText("연습 채점하기")).toBeNull();
+});
+
+it("keeps graded details through resume and opens a missed question for read-only review", async () => {
+  const rpc = await sample(false, false, false, true);
+  fireEvent.click(screen.getByText("5문항 맞춤 세트"));
+  for (let i = 3; i < 8; i++) {
+    await screen.findByText("확인 2");
+    fireEvent.click(screen.getByText("문항으로 · " + i + "번"));
+    await screen.findByText("확인 3");
+    if (i === 3) {
+      expect(screen.queryByText("정답 13")).toBeNull();
+      fireEvent.change(screen.getByLabelText("단답형 답안"), {
+        target: { value: "0" },
+      });
+    } else fireEvent.click(screen.getByText("1"));
+    fireEvent.click(screen.getByText("연습 채점하기"));
+    await screen.findByText(i === 3 ? "다시 확인해 보세요." : "정답입니다.");
+    if (i === 3) {
+      expect(screen.getByText("내 답 0")).toBeVisible();
+      expect(screen.getByText("정답 13")).toBeVisible();
+      expect(screen.getByText("1문항 완료 · 20%")).toBeVisible();
+      fireEvent.click(screen.getByText("문제 선택으로 돌아가기"));
+      fireEvent.click(await screen.findByText(/1\/5 이어 풀기/));
+      expect(await screen.findByText("1 × 오답")).toBeVisible();
+    } else if (i < 7) fireEvent.click(screen.getByText("다음 문제"));
+  }
+  fireEvent.click(screen.getByText(/세트 완료 · 연습 결과/));
+  expect(screen.getByText("80%")).toBeVisible();
+  fireEvent.click(screen.getByText("틀린 문제 다시 확인"));
+  await screen.findByText("확인 2");
+  expect(screen.queryByText("연습 채점하기")).toBeNull();
+  expect(screen.getByText("내 답 0")).toBeVisible();
+  fireEvent.click(screen.getByText("해설 보기"));
+  fireEvent.click(screen.getByText("연습 결과로 돌아가기"));
+  fireEvent.click(screen.getByText("같은 갈래의 다른 표현 연습"));
+  expect(
+    screen.getByText(/같은 갈래의 다른 표현 연습 · 3문항/),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(
+    rpc.mock.calls.filter(([, p]) => p.p_action === "submit"),
+  ).toHaveLength(5);
+});
+
+async function analysis(
+  subject: string,
+  accuracy: number,
+  wrong_tests: number,
+  n = 20,
+  smallSample = false,
+) {
+  const info = {
+    subject,
+    curriculum: "2015",
+    revision: "v4",
+    state: "ready",
+    tests: 3,
+    covered: 40,
+    total: 40,
+    coverage: 100,
+    overall: { n: 40, hits: 38, accuracy: 95 },
+  };
+  const origin = {
+    question_id: "q",
+    exam_id: "e",
+    exam_subject_id: "s",
+    number: 1,
+    verified: true,
+    subject,
+    curriculum: info.curriculum,
+    answer_type: "numeric",
+    paper_id: "p",
+    paper_sha256: "0".repeat(64),
+    solution_id: "r",
+    solution_sha256: "1".repeat(64),
+    current: false,
+    practice: [],
+    related: [],
+    requires_audio: subject === "영어",
+    domain: subject === "영어" ? "듣기" : undefined,
+  };
+  const groups = [
+    "교차",
+    "갈래",
+    "영역",
+    "단원",
+    "개념",
+    "유형",
+    "분야",
+    "주제",
+    "시대",
+  ].flatMap((axis) =>
+    ["교육", "사회"].map((label, i) => ({
+      axis,
+      label: label + (axis === "교차" ? " × 목적 파악" : ""),
+      accuracy: i === 0 ? accuracy : 100,
+      n: i === 0 ? n : 20,
+      wrong_tests: i === 0 ? wrong_tests : 0,
+      tests: 3,
+      loss: 0,
+      misses: 0,
+      wrong_rate: 0,
+      blanks: 0,
+      trend: [{ at: "2025-01-01", ids: ["q"], accuracy: 95, n: 1 }],
+    })),
+  );
+  if (smallSample) {
+    groups.push({
+      ...groups.find((g) => g.axis === "유형")!,
+      label: "의견 파악",
+      accuracy: 0,
+      wrong_tests: 3,
+      n: 4,
+    });
+  }
+  const rpc = vi.fn().mockResolvedValue({ ...info, groups, items: [origin] });
+  render(
+    <TopicPractice
+      api={{ rpc, owner: "test" } as unknown as API}
+      attempt="a"
+    />,
+  );
+  await screen.findByText("문항별 학습 분석");
+}
+it.each([
+  ["영어", ["유형별", "영역별", "지문 분야별"]],
+  ["국어", ["영역별", "분야별", "갈래별", "유형별"]],
+  ["수학", ["단원별", "개념별", "유형별"]],
+  ["한국사", ["시대별", "주제별", "유형별"]],
+  ["통합과학", ["단원별", "개념별", "유형별"]],
+] as const)(
+  "shows %s menus, preserving a strong result",
+  async (subject, expected) => {
+    await analysis(subject, 95, 1);
+    expect(
+      screen
+        .getAllByRole("button")
+        .slice(0, expected.length)
+        .map((b) => b.textContent),
+    ).toEqual(expected);
+    expect(screen.getByText(/40문항 중 38문항 정답/)).toBeVisible();
+    expect(screen.getByText("안정적인 학습 상태예요.")).toBeVisible();
+    expect(screen.queryByText("보완할 영역")).toBeNull();
+    if (subject === "영어") {
+      expect(screen.getByText(/듣기 문항은 분석에만/)).toBeVisible();
+      expect(screen.queryByText("틀린 문제 다시 풀기")).toBeNull();
+      fireEvent.change(screen.getByLabelText("세부 분석"), {
+        target: { value: "교차" },
+      });
+      expect(screen.getByText(/교육 지문 · 목적 파악 · 정답률/)).toBeVisible();
+    }
+  },
+);
+it.each([
+  [60, 2, 20, "보완할 영역"],
+  [65, 1, 20, "현재 뚜렷한 취약점이 없어요."],
+  [70, 2, 20, "현재 뚜렷한 취약점이 없어요."],
+  [60, 2, 5, "기록이 더 쌓이면 강점과 보완할 영역을 알려 드려요."],
+] as const)(
+  "compares repeated errors with sample size %s/%s/%s",
+  async (a, w, n, message) => {
+    await analysis("영어", a, w, n);
+    expect(screen.getByText(message)).toBeVisible();
+  },
+);
+
+it("limits the strength claim when one type has a small sample", async () => {
+  await analysis("영어", 95, 1, 20, true);
+  expect(screen.getByText(/기록이 적은 항목은 판단을 보류/)).toBeVisible();
+  expect(screen.queryByText("보완할 영역")).toBeNull();
 });

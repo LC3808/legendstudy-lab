@@ -13,10 +13,18 @@ import "./topic-practice.css";
 const actions = { A: "start", B: "start_b", C: "start_c" } as const;
 type Tier = keyof typeof actions;
 function purpose(row: { purpose?: string }) {
-  return row.purpose?.trim() || "같은 유형 더 풀기";
+  return (
+    row.purpose
+      ?.trim()
+      .replace("같은 분야 다른 독해 연습", "같은 분야의 다른 유형 연습") ||
+    "같은 유형 더 풀기"
+  );
 }
 
 type Question = {
+  answer?: number;
+  correct?: boolean;
+  accepted?: number[];
   tier?: Tier;
   purpose?: string;
   paper_subject_id?: string;
@@ -106,6 +114,7 @@ type Topics = {
   total: number;
   covered: number;
   coverage: number;
+  overall?: { n: number; hits: number; accuracy: number };
   groups: Group[];
   items: Item[];
   sets?: Series[];
@@ -368,13 +377,57 @@ function Analysis({
   const [question, open] = useState("");
   const [task, start] = useState<Task>();
   const [expanded, expand] = useState("");
+  const [result, complete] = useState<Series>();
+  const [preferred, prefer] = useState<Tier>("A");
   const summary = useRef<HTMLDivElement>(null);
+  const itemPanel = useRef<HTMLElement>(null);
+  const focus = useRef<"summary" | "item" | null>(null);
+  useEffect(() => {
+    if (task || result || !focus.current) return;
+    if (focus.current === "summary") {
+      const details = summary.current?.querySelector("details");
+      if (details) details.open = true;
+      summary.current?.focus();
+    } else itemPanel.current?.focus();
+    focus.current = null;
+  }, [task, result]);
   const [memory] = useState(() => new Map<string, Uint8Array>());
   const byId = new Map(data.items.map((i) => [i.question_id, i]));
   const missed = data.items.filter((i) => i.current === false);
+  const axes = new Set(data.groups.map((g) => g.axis));
+  const preferredAxes =
+    data.subject === "국어"
+      ? ["영역", "분야", "갈래", "유형"]
+      : data.subject === "영어"
+        ? ["유형", "영역", "분야"]
+        : data.subject === "한국사"
+          ? ["시대", "주제", "유형"]
+          : ["단원", "개념", "유형"];
+  const basics = preferredAxes.filter((name) => axes.has(name));
+  if (!basics.length) basics.push(data.groups[0].axis);
+  const extras = [...axes].filter((name) => !basics.includes(name));
+  const fields = new Set(
+    data.groups.filter((g) => g.axis === "분야").map((g) => g.label),
+  );
+  const title = (g: Group) => {
+    if (g.axis !== "교차") return g.label;
+    const parts = g.label.split(" × ");
+    if (
+      parts.length === 2 &&
+      fields.has(parts[0]) &&
+      ["국어", "영어"].includes(data.subject)
+    )
+      parts[0] += " 지문";
+    return [...new Set(parts)].join(" · ");
+  };
   const group =
     data.groups.find((g) => stamp(g) === selection) ??
-    data.groups.find((g) => g.axis === "단원" && g.label === missed[0]?.unit) ??
+    data.groups.find(
+      (g) =>
+        g.axis === basics[0] &&
+        g.trend.some((t) => t.ids.includes(missed[0]?.question_id)),
+    ) ??
+    data.groups.find((g) => g.axis === basics[0]) ??
     data.groups[0];
   const ids = new Set(group.trend.flatMap((t) => t.ids));
   const item =
@@ -397,11 +450,6 @@ function Analysis({
     open(id);
     start(undefined);
   };
-  const axes = [
-    ...new Set(["단원", "영역", "유형", ...data.groups.map((g) => g.axis)]),
-  ].filter((name) => data.groups.some((g) => g.axis === name));
-  const basics = axes.slice(0, 3);
-  const extras = axes.slice(3);
   const chooseAxis = (name: string) => {
     choose(stamp(data.groups.find((g) => g.axis === name)!));
     pick("");
@@ -423,27 +471,109 @@ function Analysis({
       );
     start({ origin: source.question_id, target: q, series });
   }
-  const label = (name: string) => (name === "교차" ? "교차 분석" : name + "별");
+  const label = (name: string) =>
+    name === "교차"
+      ? "세부 분석"
+      : name === "분야" && data.subject === "영어"
+        ? "지문 분야별"
+        : name + "별";
   const axisGroups = data.groups.filter((g) => g.axis === group.axis);
   const ranked = axisGroups
     .filter((g) => g.tests >= 3 && g.n >= 10)
     .sort((a, b) => a.accuracy - b.accuracy);
+  const comparable = ranked.length >= 2;
+  const strong =
+    comparable && ranked.at(-1)!.accuracy >= 90 ? ranked.at(-1) : undefined;
+  const weak = comparable
+    ? ranked.find((g) => g.accuracy < 70 && g.wrong_tests >= 2)
+    : undefined;
   const visibleGroups =
     expanded === group.axis
       ? axisGroups
       : axisGroups.filter((g, i) => i < 5 || g === group);
+  function back(to: "summary" | "item", tier: Tier = "A") {
+    focus.current = to;
+    start(undefined);
+    complete(undefined);
+    prefer(tier);
+    refresh();
+  }
+  if (task && task.origin === item.question_id)
+    return (
+      <>
+        <Practice
+          key={[
+            task.target.question_id,
+            task.target.paper_sha256,
+            task.series?.id,
+            result?.id,
+          ].join(":")}
+          series={task.series}
+          memory={memory}
+          next={(s) => practice(item, s.questions[s.done], s)}
+          review={!!result}
+          finish={(s) => {
+            complete(s);
+            start(undefined);
+          }}
+          api={api}
+          attempt={attempt}
+          origin={item}
+          target={task.target}
+          revision={data.revision}
+          refresh={refresh}
+        />
+        <button onClick={() => (result ? start(undefined) : back("item"))}>
+          {result ? "연습 결과로 돌아가기" : "문제 선택으로 돌아가기"}
+        </button>
+      </>
+    );
+  if (result && result.origin === item.question_id)
+    return (
+      <SetResult
+        series={result}
+        review={(q) =>
+          start({ origin: item.question_id, target: q, series: result })
+        }
+        choices={options(data, item)}
+        choose={(tier) => back("item", tier)}
+        finish={() => back("summary")}
+      />
+    );
   return (
     <>
       <h2>문항별 학습 분석</h2>
       <p>
         {data.subject} · {data.curriculum} 교육과정 · 시험별 첫 응시{" "}
-        {data.tests}회<br />
-        분류한 문항 {stats.value}/{data.total}개 ({data.coverage}%)
+        {data.tests}회
       </p>
-      <p>
-        여러 개념이 있는 문항은 각 분류에서 한 번씩 세고 전체에서는 한 번만
-        세요.
-      </p>
+      <div className="m9-overview">
+        <span>
+          분석 대상 문항{" "}
+          <b>
+            {stats.value}/{data.total}개
+          </b>
+        </span>
+        {data.overall && data.overall.n > 0 && (
+          <span>
+            전체 정답률 <b>{data.overall.accuracy}%</b> · {data.overall.n}문항
+            중 {data.overall.hits}문항 정답
+          </span>
+        )}
+      </div>
+      <details className="m9-criteria">
+        <summary>전체 분석 기준</summary>
+        <p>
+          분석 대상은 전체 문항의 {data.coverage}%예요. 여러 개념이 있는 문항은
+          각 분류에서 한 번씩 세고 전체에서는 한 번만 세요. 미응답은 정답률과
+          오답률의 분모에 포함하고 오답 수에서는 빼요.
+        </p>
+        <p>
+          시험 3회 이상, 문항 10개 이상인 같은 기준의 항목이 두 개 이상일 때
+          비교해요. 정답률이 90% 이상이면 강점 후보예요. 70% 미만이고 두 번
+          이상의 시험에서 틀렸을 때만 보완할 영역으로 안내해요.
+        </p>
+      </details>
       <div tabIndex={-1} ref={summary}>
         <GrowthSummary label="전체" rows={data.growth} />
       </div>
@@ -481,7 +611,7 @@ function Analysis({
             onChange={(e) => chooseAxis(e.target.value)}
           >
             <option value="" disabled>
-              세부 분석
+              더 보기
             </option>
             {extras.map((name) => (
               <option value={name} key={name}>
@@ -491,12 +621,34 @@ function Analysis({
           </select>
         )}
       </div>
-      {ranked.length > 1 && ranked[0].accuracy < ranked.at(-1)!.accuracy && (
-        <p>
-          정답률이 높은 항목 · {ranked.at(-1)!.label} {ranked.at(-1)!.accuracy}%
-          <br />더 연습할 항목 · {ranked[0].label} {ranked[0].accuracy}%
-        </p>
-      )}
+      <div className="m9-insights" aria-live="polite">
+        {[strong, weak].map(
+          (g, i) =>
+            g && (
+              <button
+                key={i}
+                onClick={() => {
+                  choose(stamp(g));
+                  pick("");
+                }}
+              >
+                <b>{i === 0 ? "강점" : "보완할 영역"}</b> {title(g)} ·{" "}
+                {g.accuracy}% ({g.n}문항)
+              </button>
+            ),
+        )}
+        {!weak && (
+          <p>
+            {!comparable
+              ? "기록이 더 쌓이면 강점과 보완할 영역을 알려 드려요."
+              : ranked.every((g) => g.accuracy >= 90)
+                ? ranked.length === axisGroups.length
+                  ? "안정적인 학습 상태예요."
+                  : "비교 가능한 항목은 안정적이에요. 기록이 적은 항목은 판단을 보류해요."
+                : "현재 뚜렷한 취약점이 없어요."}
+          </p>
+        )}
+      </div>
       <div className="pair">
         <section>
           <h3>{label(group.axis)} 정답률</h3>
@@ -512,7 +664,7 @@ function Analysis({
             >
               <span>
                 {g === group ? "✓ " : ""}
-                {g.label} · {g.n}문항
+                {title(g)} · {g.n}문항
               </span>
               <b>{g.accuracy}%</b>
               <span className="analysis-meter" aria-hidden>
@@ -542,27 +694,35 @@ function Analysis({
             >
               {expanded === group.axis
                 ? "접기"
-                : axisGroups.length + "개 항목 모두 보기"}
+                : label(group.axis) + " " + axisGroups.length + "개 보기"}
             </button>
           )}
         </section>
         <section aria-live="polite">
           <h3>
-            {group.label} · 정답률 {group.accuracy}%
+            {title(group)} · 정답률 {group.accuracy}%
           </h3>
           <p>
             오답 {group.misses}문항 ({group.wrong_rate}%) · 미응답{" "}
             {group.blanks}문항 · 감점 {group.loss}점<br />
             {group.tests}개 시험 중 {group.wrong_tests}개에서 오답
           </p>
-          <p>
-            정답률과 오답률은 분류된 전체 문항 기준이에요. 미응답은 오답 수에서
-            빼요.{" "}
-            {group.tests < 3 || group.n < 10
-              ? "기록이 적어 이번 결과만 확인해 주세요."
-              : ""}
-          </p>
-          <GrowthSummary label={group.label} rows={group.growth} />
+          <div className="bar">
+            {missed
+              .filter((q) => ids.has(q.question_id))
+              .map((q) => (
+                <button
+                  key={q.question_id}
+                  onClick={() => {
+                    pick(q.question_id);
+                    itemPanel.current?.focus();
+                  }}
+                >
+                  오답·미응답 {q.number}번 확인
+                </button>
+              ))}
+          </div>
+          <GrowthSummary label={title(group)} rows={group.growth} />
           <h3>시험별 정답률과 문항</h3>
           {group.trend.map((t, i) => (
             <div key={i}>
@@ -609,7 +769,7 @@ function Analysis({
           ))}
         </div>
       )}
-      <section className="m9-item">
+      <section className="m9-item" ref={itemPanel} tabIndex={-1}>
         <h3>
           {item.title} · {item.number}번{" "}
           {item.current === null
@@ -629,53 +789,29 @@ function Analysis({
                 : "문제와 해설 보기"}
             </button>
           </div>
+        ) : item.subject === "영어" && item.domain === "듣기" ? (
+          <p>
+            듣기 문항은 분석에만 포함돼요. 아직 음원을 재생하거나 다시 풀 수
+            없어요.
+          </p>
         ) : (
           <p>
             이 문제에 필요한 자료를 확인하고 있어요. 아직 연습을 시작할 수
             없어요.
           </p>
         )}
-        {item.current === false && (
+        {item.current === false && canPractice(item) && (
           <SetActions
             key={item.question_id}
             api={api}
             data={data}
             attempt={attempt}
             origin={item}
-            visible={task?.origin !== item.question_id}
+            preferred={preferred}
+            completed={complete}
             single={(q) => practice(item, q)}
             refresh={refresh}
             launch={(s) => practice(item, s.questions[s.done], s)}
-          />
-        )}
-        {task?.origin === item.question_id && (
-          <button onClick={() => start(undefined)}>
-            문제 선택으로 돌아가기
-          </button>
-        )}
-        {task && task.origin === item.question_id && (
-          <Practice
-            key={[
-              task.target.question_id,
-              task.target.paper_sha256,
-              task.series?.id,
-            ].join(":")}
-            series={task.series}
-            memory={memory}
-            next={(s) => practice(item, s.questions[s.done], s)}
-            finish={() => {
-              start(undefined);
-              const details = summary.current?.querySelector("details");
-              if (details) details.open = true;
-              summary.current?.focus();
-              refresh();
-            }}
-            api={api}
-            attempt={attempt}
-            origin={item}
-            target={task.target}
-            revision={data.revision}
-            refresh={refresh}
           />
         )}
         {item.practice.length > 0 && (
@@ -714,14 +850,16 @@ function SetActions({
   api,
   attempt,
   origin,
-  visible,
+  preferred,
+  completed,
   single,
   data,
   launch,
   refresh,
 }: Context & {
   origin: Item;
-  visible: boolean;
+  preferred: Tier;
+  completed: (s: Series) => void;
   single: (q: Question) => void;
   data: Topics;
   launch: (s: Series) => void;
@@ -729,7 +867,7 @@ function SetActions({
 }) {
   const [error, fail] = useState(false),
     [busy, wait] = useState(false);
-  const [selection, choose] = useState<Tier>("A");
+  const [selection, choose] = useState<Tier>(preferred);
   const requests = useRef(new Map<string, string>());
   const choices = options(data, origin);
   const selected = choices.find((c) => c.tier === selection) ?? choices[0];
@@ -772,7 +910,7 @@ function SetActions({
   }
   return (
     <>
-      {visible && count > 0 && (
+      {count > 0 && (
         <>
           <strong>연습 목적</strong>
           <div className="bar" role="group" aria-label="연습 목적">
@@ -792,7 +930,7 @@ function SetActions({
           </div>
         </>
       )}
-      {visible && count >= 3 && (
+      {count >= 3 && (
         <div className="bar">
           {[3, 5]
             .filter((size) => size <= count)
@@ -818,31 +956,30 @@ function SetActions({
             })}
         </div>
       )}
-      {visible &&
-        suggestions.map((q) => (
-          <div key={q.question_id} className="m9-related">
-            <p>
-              {q.title} · {q.number}번<br />
-              {q.reason
-                ? [...new Set(q.reason.split(" · "))].join(" · ")
-                : "같은 단원·유형에서 " +
-                  q.concepts
-                    ?.filter((c) => origin.concepts?.includes(c))
-                    .join(", ") +
-                  " 개념을 연습해요."}{" "}
-              <br />
-              {q.fresh ? "아직 풀지 않은 문제예요." : "전에 풀어본 문제예요."}
-            </p>
-            <button onClick={() => single(q)}>연계 문제 더 풀기</button>
-          </div>
-        ))}
+      {suggestions.map((q) => (
+        <div key={q.question_id} className="m9-related">
+          <p>
+            {q.title} · {q.number}번<br />
+            {q.reason
+              ? [...new Set(q.reason.split(" · "))].join(" · ")
+              : "같은 단원·유형에서 " +
+                q.concepts
+                  ?.filter((c) => origin.concepts?.includes(c))
+                  .join(", ") +
+                " 개념을 연습해요."}{" "}
+            <br />
+            {q.fresh ? "아직 풀지 않은 문제예요." : "전에 풀어본 문제예요."}
+          </p>
+          <button onClick={() => single(q)}>연계 문제 더 풀기</button>
+        </div>
+      ))}
       {sets.map(
         (s) =>
           s.done === s.questions.length && (
-            <p key={s.id}>
-              {purpose(s)} · 연계 {s.done}문항 완료 · 정답 {s.hits}문항 · 감점{" "}
-              {s.loss}점
-            </p>
+            <button key={s.id} onClick={() => completed(s)}>
+              {purpose(s)} · 연계 {s.done}문항 완료 · 정답 {s.hits}문항 · 연습
+              결과 확인
+            </button>
           ),
       )}
       {error && (
@@ -860,6 +997,7 @@ function Practice({
   series,
   next,
   finish,
+  review,
   memory,
   revision,
   refresh,
@@ -868,7 +1006,8 @@ function Practice({
   target: Question;
   memory: Map<string, Uint8Array>;
   series?: Series;
-  finish: () => void;
+  finish: (s: Series) => void;
+  review: boolean;
   next: (s: Series) => void;
   revision: string;
   refresh: () => void;
@@ -891,7 +1030,7 @@ function Practice({
         )
           verify(true);
       }
-      if (!opened.current.has(view) && missed) {
+      if (!opened.current.has(view) && missed && !review) {
         opened.current.add(view);
         note(
           api,
@@ -907,6 +1046,7 @@ function Practice({
     [
       view,
       missed,
+      review,
       origin.question_id,
       q.question_id,
       q.paper_page,
@@ -931,7 +1071,14 @@ function Practice({
   const related = q.question_id !== origin.question_id;
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!valid || busy || grade || !verifiedPaper || origin.current !== false)
+    if (
+      review ||
+      !valid ||
+      busy ||
+      grade ||
+      !verifiedPaper ||
+      origin.current !== false
+    )
       return;
     wait(true);
     fail(false);
@@ -959,6 +1106,7 @@ function Practice({
             (result.set.tier ?? "A") !== (series.tier ?? "A") ||
             result.set.origin !== origin.question_id ||
             result.set.done !== series.done + 1 ||
+            result.set.hits !== series.hits + (result.correct ? 1 : 0) ||
             result.set.questions.length !== series.questions.length ||
             !series.questions.every(
               (q, i) =>
@@ -973,7 +1121,22 @@ function Practice({
         throw Error();
       set(
         series && result.set
-          ? { ...result, set: { ...result.set, questions: series.questions } }
+          ? {
+              ...result,
+              set: {
+                ...result.set,
+                questions: series.questions.map((entry, i) =>
+                  i === series.done
+                    ? {
+                        ...entry,
+                        answer: result.answer,
+                        accepted: result.accepted,
+                        correct: result.correct,
+                      }
+                    : entry,
+                ),
+              },
+            }
           : result,
       );
       request.current = undefined;
@@ -988,163 +1151,203 @@ function Practice({
     .slice(grade.set.done)
     .some((other) => other.solution_id === q.solution_id);
   const page = view === "solution" ? q.solution_page : jump.page;
+  const progress = grade?.set ?? series;
+  const feedback = review ? q : grade;
+  const solutionAllowed = !shared && (!!feedback || !missed);
   return (
     <section className="m9-task" ref={heading} tabIndex={-1}>
-      {related && (
-        <p>
-          <strong>{purpose(q)}</strong>
-          {q.reason && <> · {q.reason}</>}
-        </p>
-      )}
-      {series && (
-        <div>
-          <strong>
-            맞춤 세트 · {series.done + 1} / {series.questions.length}문항
-          </strong>
-          <progress
-            aria-label="완료한 문항"
-            value={grade?.set?.done ?? series.done}
-            max={series.questions.length}
-          />
-          <p>{features(q)}</p>
-        </div>
-      )}
-      <h3>
-        {related
-          ? "연계 문제"
-          : origin.current === false
-            ? "다시 풀기"
-            : "문항 확인"}{" "}
-        · {q.title} · {q.subject} {q.variant}
-      </h3>
+      <h3>{related ? purpose(q) : missed ? "다시 풀기" : "문항 확인"}</h3>
       <p>
-        {view === "paper" ? "문제지" : "해설"}{" "}
-        {page && (view === "solution" || q.paper_page || q.passage_page)
-          ? page + "쪽"
-          : "전체"}{" "}
-        · {q.number}번 · 공통 지문과 자료를 함께 확인하세요.
+        {q.title} · {q.subject} {q.variant} · {q.number}번
       </p>
-      {!shared &&
-        (grade || !missed) &&
-        /^https:\/\/(?:(?:www\.)?legendstudy\.com|mpool\.cbe\.go\.kr)\//.test(
-          q.source,
-        ) && (
-          <a href={q.source} target="_blank" rel="noreferrer">
-            기출 출처 보기
-          </a>
-        )}
-      {shared && (
-        <p>
-          같은 해설에 다음 문제의 답이 있어요. 함께 나온 문제를 모두 푼 뒤
-          해설을 볼 수 있어요.
-        </p>
-      )}
-      {!shared && (grade || !missed) && (
-        <div className="bar">
-          {(["paper", "solution"] as const).map((name) => (
-            <button
-              key={name}
-              aria-pressed={view === name}
-              onClick={() => show(name)}
-            >
-              {name === "paper" ? "문제지" : "정답과 해설"}
-            </button>
-          ))}
-        </div>
-      )}
-      {view === "paper" && q.passage_page && q.paper_page && (
-        <div className="bar">
-          <button onClick={() => go({ page: q.passage_page!, passage: true })}>
-            공유 지문 {q.passage_page}쪽
-          </button>
-          <button onClick={() => go({ page: q.paper_page!, passage: false })}>
-            {q.number}번 문제 {q.paper_page}쪽
-          </button>
-        </div>
-      )}
-      <Pdf
-        key={view}
-        jump={view === "paper" ? jump : undefined}
-        memory={memory}
-        api={api}
-        exam={q.exam_id}
-        subject={
-          (view === "paper" ? q.paper_subject_id : q.solution_subject_id) ??
-          q.exam_subject_id
-        }
-        explanation={view === "solution"}
-        pin={{
-          id: view === "paper" ? q.paper_id : q.solution_id,
-          digest: view === "paper" ? q.paper_sha256 : q.solution_sha256,
-          page: page ?? 1,
-          question: q.question_id,
-          anchorPage: view === "paper" ? q.paper_page : q.solution_page,
-          box: view === "paper" ? q.paper_box : q.solution_box,
-        }}
-        onVerified={ready}
-      />
-      {origin.current === false &&
-        (!grade ? (
-          <form onSubmit={submit}>
-            <fieldset disabled={busy || !verifiedPaper}>
-              <legend>{q.number}번 내 답</legend>
-              {numeric ? (
-                <input
-                  inputMode="numeric"
-                  aria-label="단답형 답안"
-                  placeholder="0~999"
-                  value={answer}
-                  onChange={(e) => {
-                    if (/^\d{0,3}$/.test(e.target.value)) edit(e.target.value);
-                  }}
-                />
-              ) : (
-                <div className="bar">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button
-                      type="button"
-                      aria-pressed={answer === String(n)}
-                      key={n}
-                      onClick={() => edit(String(n))}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <button type="submit" className="primary" disabled={!valid}>
-                {busy ? "채점 중…" : "연습 채점하기"}
-              </button>
-            </fieldset>
-            {error && (
-              <p role="alert">
-                채점 결과를 확인하지 못했어요. 같은 답으로 다시 시도해 주세요.
-              </p>
-            )}
-          </form>
-        ) : (
-          <div role="status">
-            <p>
-              <b>{grade.correct ? "정답이에요" : "오답이에요"}</b> · 내 답{" "}
-              {grade.answer} · 정답 {grade.accepted.join(", ")}
-            </p>
-            {grade.set ? (
+      <div className="m9-work">
+        <div className="m9-source">
+          <div className="bar">
+            {view === "solution" ? (
               <>
-                <p>
-                  {grade.set.done}문항 완료 · 정답 {grade.set.hits}문항 · 감점{" "}
-                  {grade.set.loss}점
-                </p>
-                {grade.set.done < grade.set.questions.length ? (
-                  <button className="primary" onClick={() => next(grade.set!)}>
-                    다음 문제
-                  </button>
-                ) : (
-                  <button className="primary" onClick={finish}>
-                    세트 완료 · 연습 결과 확인
-                  </button>
-                )}
+                <strong>정답과 해설</strong>
+                <button onClick={() => show("paper")}>문제지</button>
               </>
             ) : (
+              <>
+                {q.passage_page && (
+                  <button
+                    onClick={() => go({ page: q.passage_page!, passage: true })}
+                  >
+                    공통 지문 {q.passage_page}쪽
+                  </button>
+                )}
+                {q.paper_page && (
+                  <button
+                    onClick={() => go({ page: q.paper_page!, passage: false })}
+                  >
+                    문항으로 · {q.number}번
+                  </button>
+                )}
+                <button onClick={() => go({ page: 1, passage: true })}>
+                  전체 시험지
+                </button>
+              </>
+            )}
+          </div>
+          <Pdf
+            key={view}
+            jump={view === "paper" ? jump : undefined}
+            memory={memory}
+            api={api}
+            exam={q.exam_id}
+            subject={
+              (view === "paper" ? q.paper_subject_id : q.solution_subject_id) ??
+              q.exam_subject_id
+            }
+            explanation={view === "solution"}
+            pin={{
+              id: view === "paper" ? q.paper_id : q.solution_id,
+              digest: view === "paper" ? q.paper_sha256 : q.solution_sha256,
+              page: page ?? 1,
+              question: q.question_id,
+              anchorPage: view === "paper" ? q.paper_page : q.solution_page,
+              box: view === "paper" ? q.paper_box : q.solution_box,
+            }}
+            onVerified={ready}
+          />
+        </div>
+        <div className="m9-answer">
+          {progress && series && (
+            <>
+              <strong>
+                {review ? "연습 결과" : "맞춤 세트"} ·{" "}
+                {series.questions.findIndex(
+                  (row) => row.question_id === q.question_id,
+                ) + 1}{" "}
+                / {series.questions.length}문항
+              </strong>
+              <progress
+                aria-label="완료한 문항"
+                value={progress.done}
+                max={progress.questions.length}
+              />
+              <small>
+                {progress.done}문항 완료 ·{" "}
+                {Math.round((100 * progress.done) / progress.questions.length)}%
+              </small>
+              <ol className="m9-history" aria-label="문항별 진행">
+                {progress.questions.map((row, i) => (
+                  <li
+                    key={row.question_id}
+                    data-hit={i < progress.done ? row.correct : undefined}
+                    aria-current={
+                      row.question_id === q.question_id ? "step" : undefined
+                    }
+                  >
+                    {i + 1}{" "}
+                    {i < progress.done
+                      ? mark(row)
+                      : row.question_id === q.question_id
+                        ? "풀이 중"
+                        : "대기"}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+          <b>{lesson(q)}</b>
+          {related && q.reason && <small>{q.reason}</small>}
+          {missed && !feedback && (
+            <>
+              {!verifiedPaper && q.passage_page && (
+                <small>
+                  공통 지문과 {q.number}번 문제를 모두 열면 답을 입력할 수
+                  있어요.
+                </small>
+              )}
+              <form onSubmit={submit}>
+                <fieldset disabled={busy || !verifiedPaper}>
+                  <legend>{q.number}번 내 답</legend>
+                  {numeric ? (
+                    <input
+                      inputMode="numeric"
+                      aria-label="단답형 답안"
+                      placeholder="0~999"
+                      value={answer}
+                      onChange={(e) => {
+                        if (/^\d{0,3}$/.test(e.target.value))
+                          edit(e.target.value);
+                      }}
+                    />
+                  ) : (
+                    <div className="bar">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          type="button"
+                          aria-pressed={answer === String(n)}
+                          key={n}
+                          onClick={() => edit(String(n))}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button type="submit" className="primary" disabled={!valid}>
+                    {busy ? "채점 중…" : "연습 채점하기"}
+                  </button>
+                </fieldset>
+                {error && (
+                  <p role="alert">
+                    채점 결과를 확인하지 못했어요. 같은 답으로 다시 시도해
+                    주세요.
+                  </p>
+                )}
+              </form>
+            </>
+          )}
+          {feedback && (
+            <div
+              role="status"
+              className="m9-feedback"
+              data-hit={feedback.correct}
+            >
+              <strong>
+                {feedback.correct ? "○ " : "× "}
+                <span>
+                  {feedback.correct ? "정답입니다." : "다시 확인해 보세요."}
+                </span>
+              </strong>
+              <div>
+                <b>내 답 {feedback.answer}</b>
+                <b>정답 {feedback.accepted?.join(", ")}</b>
+              </div>
+            </div>
+          )}
+          {shared && (
+            <small>
+              같은 해설에 다음 문제의 답이 있어요. 함께 나온 문제를 모두 푼 뒤
+              해설을 볼 수 있어요.
+            </small>
+          )}
+          <div className="bar">
+            {solutionAllowed && view === "paper" && (
+              <button
+                onClick={() => {
+                  show("solution");
+                  heading.current?.focus();
+                }}
+              >
+                해설 보기
+              </button>
+            )}
+            {grade?.set &&
+              (grade.set.done < grade.set.questions.length ? (
+                <button className="primary" onClick={() => next(grade.set!)}>
+                  다음 문제
+                </button>
+              ) : (
+                <button className="primary" onClick={() => finish(grade.set!)}>
+                  세트 완료 · 연습 결과 확인
+                </button>
+              ))}
+            {grade && !grade.set && (
               <button
                 onClick={() => {
                   if (view === "solution") {
@@ -1160,7 +1363,98 @@ function Practice({
               </button>
             )}
           </div>
+          {solutionAllowed &&
+            /^https:\/\/(?:(?:www\.)?legendstudy\.com|mpool\.cbe\.go\.kr)\//.test(
+              q.source,
+            ) && (
+              <a href={q.source} target="_blank" rel="noreferrer">
+                기출 출처 보기
+              </a>
+            )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function mark(q: Question) {
+  return q.correct === true
+    ? "○ 정답"
+    : q.correct === false
+      ? "× 오답"
+      : "완료";
+}
+function lesson(q: Question) {
+  return [...new Set([q.unit, q.item_type].filter(Boolean))].join(" · ");
+}
+function SetResult({
+  series,
+  review,
+  choices,
+  choose,
+  finish,
+}: {
+  series: Series;
+  review: (q: Question) => void;
+  choices: ReturnType<typeof options>;
+  choose: (t: Tier) => void;
+  finish: () => void;
+}) {
+  const heading = useRef<HTMLElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  const percent = Math.round((100 * series.hits) / series.questions.length);
+  return (
+    <section className="m9-result" tabIndex={-1} ref={heading}>
+      <h2>맞춤 세트 연습 결과</h2>
+      <div className="m9-overview">
+        <span>
+          정답률 <b>{percent}%</b>
+        </span>
+        <span>
+          {series.questions.length}문항 중 정답 <b>{series.hits}문항</b>
+        </span>
+        <div className="analysis-meter" aria-hidden>
+          <i style={{ width: percent + "%" }} />
+        </div>
+      </div>
+      <p>{purpose(series)} · 모의고사 성적과 따로 기록해요.</p>
+      <ol className="m9-outcomes">
+        {series.questions.map((q, i) => (
+          <li key={q.question_id} data-hit={q.correct}>
+            <strong>
+              {i + 1}. {mark(q)}
+            </strong>
+            <span>
+              {lesson(q)}
+              <small>
+                {q.title} · {q.number}번
+              </small>
+            </span>
+            {q.correct === false &&
+            q.answer != null &&
+            q.accepted?.length &&
+            !q.accepted.includes(q.answer) ? (
+              <button onClick={() => review(q)}>틀린 문제 다시 확인</button>
+            ) : null}
+          </li>
         ))}
+      </ol>
+      <details>
+        <summary>상세 결과</summary>감점 {series.loss}점
+      </details>
+      <h3>다음 연습</h3>
+      <div className="bar">
+        {choices.map(({ tier, questions }) => (
+          <button key={tier} onClick={() => choose(tier)}>
+            {purpose(questions[0])}
+          </button>
+        ))}
+        <button className="primary" onClick={finish}>
+          학습 분석으로 돌아가기
+        </button>
+      </div>
     </section>
   );
 }
