@@ -62,6 +62,16 @@ it("loads only first attempts on demand and links to the original result", async
   fireEvent.click(screen.getByText(/3개 시험/));
   fireEvent.click(await screen.findByText(/2.5점 문항/));
   expect(rpc).toHaveBeenCalledTimes(3);
+  expect(screen.getByText(/3개 시험/, { selector: "button" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const formula = screen.getAllByText(
+    "감점률 = 감점 ÷ 해당 배점의 총점 × 100",
+  )[0];
+  expect(formula).not.toBeVisible();
+  fireEvent.click(screen.getAllByText("감점률 계산 기준")[0]);
+  expect(formula).toBeVisible();
   expect(screen.getAllByText(/수치만 비교해요/).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/시험 중 2개에서 감점/)).toHaveLength(1);
   expect(
@@ -82,7 +92,11 @@ it("shows regained points separately from wrong and unanswered retries", async (
   render(<ExamPatterns api={api} rows={exams.map((x) => x.row)} />);
   fireEvent.click(screen.getByText("원점수 범위와 배점별 취약점 분석"));
   fireEvent.click(screen.getByText(/2회차 비교/));
-  expect(await screen.findByText(/다시 맞힌 문항 1개 · 2번/)).toBeVisible();
-  expect(screen.getByText(/다시 틀린 문항 1개 · 3번/)).toBeVisible();
+  expect(await screen.findByText(/다시 맞힌 문항 · 1문항 · 2번/)).toBeVisible();
+  expect(screen.getByText(/다시 틀린 문항 · 1문항 · 3번/)).toBeVisible();
+  expect(screen.getByText(/2회차 비교/)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(screen.getByText(/1문항에서 2.5점을 얻었어요/)).toBeVisible();
 });

@@ -74,6 +74,27 @@ it("reconciles awarded, incorrect and unanswered including all-credit", () => {
   expect(scoreLoss({ ...attempt, raw_score: 3 })).toBeNull();
   expect(scoreLoss({ ...attempt, max_score: 10 })).toBeNull();
 });
+it("distinguishes missed responses from unanswered and credited answers", () => {
+  const answers = Array.from({ length: 45 }, (_, i) => ({
+    ...attempt.answers[0],
+    question_number: i + 1,
+    all_credit_snapshot: false,
+    is_correct: i < 36,
+    awarded_points: i < 36 ? 2 : 0,
+    submitted_answer: i < 36 ? 3 : i < 43 ? 2 : null,
+  }));
+  const row = { ...attempt, answers, raw_score: 72, max_score: 90 };
+  const select = vi.fn();
+  render(<LossExplorer attempt={row} select={select} />);
+  fireEvent.click(screen.getByText("오답·미응답 9문항 보기"));
+  expect(select).toHaveBeenLastCalledWith(answers.slice(36), "오답·미응답");
+  fireEvent.click(screen.getByText("오답 감점 14점"));
+  expect(select).toHaveBeenLastCalledWith(answers.slice(36, 43), "오답 감점");
+  fireEvent.click(screen.getByText("미응답 감점 4점"));
+  expect(select).toHaveBeenLastCalledWith(answers.slice(43), "미응답 감점");
+  answers[43].awarded_points = 1;
+  expect(scoreLoss({ ...row, raw_score: 73 })).toBeNull();
+});
 it("selects the real unanswered loss only", () => {
   const select = vi.fn();
   render(<LossExplorer attempt={attempt} select={select} />);
@@ -82,9 +103,15 @@ it("selects the real unanswered loss only", () => {
       /미응답 2문항 중 1문항 감점 · 전원 정답 1문항은 득점에 포함/,
     ),
   ).toBeVisible();
+  fireEvent.click(screen.getByText("감점된 오답·미응답 2문항 보기"));
+  expect(select).toHaveBeenCalledWith(
+    attempt.answers.slice(1),
+    "감점된 오답·미응답",
+  );
+  expect(screen.getByLabelText("1번 2점 전원 정답")).toBeVisible();
   fireEvent.click(screen.getByText("미응답 감점 4점"));
   expect(select).toHaveBeenCalledWith([attempt.answers[2]], "미응답 감점");
-  fireEvent.click(screen.getByText("구간별"));
+  fireEvent.click(screen.getByText("5문항 구간별"));
   expect(screen.getByText(/1~3번/)).toBeInTheDocument();
 });
 
@@ -116,7 +143,7 @@ it("splits question six into a second five-question window", () => {
   };
   const select = vi.fn();
   render(<LossExplorer attempt={row} select={select} />);
-  fireEvent.click(screen.getByText("구간별"));
+  fireEvent.click(screen.getByText("5문항 구간별"));
   expect(screen.getByText(/1~5번/)).toBeVisible();
   fireEvent.click(screen.getByText(/6~6번/));
   expect(select).toHaveBeenLastCalledWith([row.answers[5]], "6~6번");

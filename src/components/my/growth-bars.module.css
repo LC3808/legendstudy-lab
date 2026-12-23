@@ -6,9 +6,9 @@
 .columns{display:flex;gap:1rem;justify-content:center;flex:1;background:repeating-linear-gradient(to top,transparent 0,transparent 31px,#dfe5ed 31px,#dfe5ed 32px);background-size:100% 160px;background-repeat:no-repeat}
 .column{width:34%;max-width:64px;text-align:center;font-size:.85rem}
 .track{height:160px;display:flex;align-items:flex-end;border-bottom:1px solid #8292a7}
-.bar{width:100%;background:#8292a7;border-radius:5px 5px 0 0;position:relative;min-height:0}
+.bar{width:100%;background:var(--analysis-missing);border-radius:5px 5px 0 0;position:relative;min-height:0}
 .bar b{position:absolute;top:-1.5rem;left:0;right:0;font-size:.9rem;color:#1c2c42}
-.recent{background:#f5a300}
+.recent{background:var(--analysis-improvement)}
 .column>span{display:block;margin-top:.5rem}
 @media print{.item{break-inside:avoid}.bar{print-color-adjust:exact}}
 

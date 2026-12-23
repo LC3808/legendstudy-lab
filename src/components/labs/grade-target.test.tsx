@@ -100,6 +100,8 @@ it("retains elapsed semesters and suppresses incomplete subject histories", () =
 it("matches the shared G4 G5 G6 skipped-semester fixture", () => {
   const { container } = render(<GradeExplorer courses={fixture.courses} />);
   expect(container.querySelectorAll("line[stroke-width]")).toHaveLength(1);
+  expect(container.querySelectorAll(".grade-plot button")).toHaveLength(4);
+  expect(screen.getByText("기록 없음")).toBeInTheDocument();
   expect(screen.queryByText("다시 불러오기")).not.toBeInTheDocument();
   for (const expected of [fixture.g4, fixture.g5, fixture.g6])
     expect(screen.getByText(expected)).toBeInTheDocument();
@@ -114,12 +116,17 @@ it("compares 12 subjects without saving drafts or changing earlier semesters", (
   fireEvent.change(screen.getByLabelText("목표 평균등급"), {
     target: { value: "2,25" },
   });
+  fireEvent.blur(screen.getByLabelText("목표 평균등급"));
+  expect(screen.getByLabelText("목표 평균등급")).toHaveValue("2.25");
   expect(screen.getByText("목표 평균 2.25등급")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("수학 예상 등급"), {
     target: { value: "1" },
   });
   expect(screen.getByText("예상 평균 2.45등급")).toBeInTheDocument();
   expect(screen.getByText("실제 평균 2.58등급")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("선택 범위 모두 실제보다 한 등급 올리기"));
+  expect(screen.getByLabelText("과학 예상 등급")).toHaveValue("3");
+  expect(screen.getByLabelText("수학 예상 등급")).toHaveValue("1");
   fireEvent.click(screen.getByText("시뮬레이션 초기화"));
   expect(screen.getByText("예상 평균 2.58등급")).toBeInTheDocument();
   expect(screen.queryByText("목표 저장")).not.toBeInTheDocument();

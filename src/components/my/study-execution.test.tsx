@@ -19,6 +19,9 @@ it("shows the selected day's active time and the completed plan evidence", () =>
   const day = screen.getByRole("button", { name: /2026-12-22/ });
   fireEvent.click(day);
   expect(day.getAttribute("aria-pressed")).toBe("true");
+  const calendar = screen.getByRole("group", { name: "최근 28일 학습 달력" });
+  expect(calendar.style.gridTemplateColumns).toContain("repeat(7");
+  expect(calendar.querySelector("button")?.style.gridColumnStart).toBe("4");
   expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("26");
   expect(screen.getByText("테스트 2 · 10분")).toBeTruthy();
   expect(screen.getByText("테스트 3 · 5분")).toBeTruthy();
@@ -31,6 +34,9 @@ it("keeps missing dates distinct from observed activity in the weekly graph and 
   }));
   const { container } = render(<StudyBars days={days} interactive />);
   expect(container.querySelector(".my-study__avg")).toBeNull();
+  expect(
+    container.querySelector('[data-empty="true"]')?.getAttribute("height"),
+  ).toBe("2");
   fireEvent.click(screen.getByRole("button", { name: "2026-12-17 학습시간" }));
   expect(
     screen.getByText("2026-12-17 · 기록 없음 · 최근 7일 중 공부한 날 6일"),

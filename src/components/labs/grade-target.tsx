@@ -173,7 +173,7 @@ export function GradeTarget({
             ? "예상 등급을 바꾸면 변화가 보여요."
             : Math.abs(actual - forecast).toFixed(2) +
               "등급 " +
-              (actual > forecast ? "개선" : "하락")}
+              (actual > forecast ? "개선" : "악화")}
         </p>
       </div>
       <label>
@@ -184,6 +184,7 @@ export function GradeTarget({
           placeholder={"1~" + p_scale + "등급"}
           value={draft}
           onChange={(e) => edit(e.target.value)}
+          onBlur={() => edit(draft.trim().replace(",", "."))}
         />
       </label>
       {value && target === null && (

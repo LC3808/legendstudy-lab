@@ -51,17 +51,18 @@ export function StudyBars({days, interactive = false}: {days: StudyDay[]; intera
   const avgY = yOf(average);
   return (
     <figure className="my-study__chart">
-      {interactive && <button type="button" style={{minHeight:48}} onClick={()=>setTable(!table)}>{table?"그래프 보기":"표 보기"}</button>}
+      {interactive && <button type="button" style={{minHeight:48,border:"1px solid var(--product-border)",borderRadius:8,paddingInline:12}} onClick={()=>setTable(!table)}>{table?"그래프 보기":"표 보기"}</button>}
       {!table && <div style={{position:"relative"}}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
            aria-label={`최근 7일 학습시간 막대그래프. ${averageText}, 7일 최고 ${studyDuration(highest)}.`}>
         {canAverage && <line className="my-study__avg" x1={padX} x2={W - padX} y1={avgY} y2={avgY} />}
         {days.map((day, i) => {
-          const top = yOf(day.milliseconds);
+          const top = interactive && day.milliseconds === 0 ? padT + chartH - 2 : yOf(day.milliseconds);
           const x = padX + i * step + (step - barW) / 2;
           return (
             <rect key={day.date} className={`my-study__bar${i === last ? ' my-study__bar--today' : ''}`}
-                  x={x} y={top} width={barW} height={padT + chartH - top} rx="3">
+                  x={x} y={top} width={barW} height={padT + chartH - top}
+                  data-empty={interactive && day.milliseconds===0}>
               <title>{dayLabel(day.date, i === last)} · {observed(day.milliseconds)}</title>
             </rect>
           );
@@ -74,7 +75,7 @@ export function StudyBars({days, interactive = false}: {days: StudyDay[]; intera
       </div>
       {interactive && <div style={{position:"absolute",inset:0,display:"grid",gridTemplateColumns:"repeat(7,1fr)"}}>
         {days.map(day=><button type="button" key={day.date} aria-label={day.date+" 학습시간"} aria-pressed={detail.date===day.date}
-          style={{background:detail.date===day.date?"rgba(37,99,235,0.10)":"transparent",border:0,minWidth:0,padding:0}}
+          style={{background:"transparent",border:0,borderBottom:detail.date===day.date?"3px solid var(--analysis-selected, #2563eb)":"3px solid transparent",minWidth:0,padding:0}}
           onClick={()=>choose(day.date)} />)}
       </div>}
       </div>}
@@ -109,15 +110,15 @@ function StudyDashboard({d, reload}: {d: StudySummary; reload: () => void}) {
       </dl>
       {empty ? (
         <div className="my-study__empty">
-          <p className="my-study__empty-title">아직 완료된 학습 기록이 없습니다.</p>
-          <p className="my-study__empty-sub">앱에서 공부를 완료하면 최근 7일 기록이 여기에 쌓입니다.</p>
+          <p className="my-study__empty-title">아직 완료된 학습 기록이 없어요.</p>
+          <p className="my-study__empty-sub">앱에서 공부를 완료하면 최근 7일 기록이 여기에 쌓여요.</p>
         </div>
       ) : (
         <StudyBars days={days} interactive={process.env.NEXT_PUBLIC_APP96_QA === "true"} />
       )}
       {process.env.NEXT_PUBLIC_APP96_QA==="true" && <StudyExecutionPanel key={d.as_of} asOf={d.as_of}/>}
       {process.env.NEXT_PUBLIC_APP96_QA==="true" && process.env.NEXT_PUBLIC_APP96_GOALS==="true" && <StudyGoal summary={d}/>}
-      <p className="my-study__note">한국 시간 기준 · 앱에서 완료하고 동기화한 기록입니다.</p>
+      <p className="my-study__note">한국 시간 기준 · 앱에서 완료하고 동기화한 기록이에요.</p>
       <button className="text-link" onClick={reload}>새로고침</button>
     </div>
   );

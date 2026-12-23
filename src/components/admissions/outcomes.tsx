@@ -282,7 +282,7 @@ function Breakdown({ data, year }: { data: DTO; year: string }) {
                   {x.key === "competition_ratio"
                     ? "명목 경쟁률"
                     : x.contract?.metric_label}{" "}
-                  {x.value} {data.metric_units[x.key]}
+                  {x.value}{data.metric_units[x.key]}
                   <meter
                     aria-hidden="true"
                     min={0}
@@ -392,7 +392,7 @@ export function PublishedOutcomes({ data }: { data: DTO }) {
                   }}
                 />
               </span>
-              {x.value} {data.metric_units[x.key]}
+              {x.value}{data.metric_units[x.key]}
             </div>
           ))}
         </figure>
@@ -437,7 +437,7 @@ export function PublishedOutcomes({ data }: { data: DTO }) {
                 </td>
                 <td>
                   {x.status === "reported" && x.value != null
-                    ? x.value + " " + data.metric_units[x.key]
+                    ? x.value + data.metric_units[x.key]
                     : x.status === "not_disclosed"
                       ? "미공개"
                       : "확인 중"}

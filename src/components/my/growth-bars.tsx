@@ -13,7 +13,7 @@ export function GrowthBars({changes=[],history,compact=false,hideHeading=false}:
  </figure>)}</div>;
 }
 
-const colors=['#175cd3','#b45309','#047857','#7c3aed','#be185d','#0e7490'];
+const colors=['var(--analysis-forecast)','#475569','#047857','#7c3aed','#be185d','#0e7490'];
 function HistoryPlot({points,minimal=false}:{points:GrowthPoint[];minimal?:boolean}){
  const criteria=[...new Map(points.flatMap(p=>p.report.rubric.map(c=>[JSON.stringify([c.id,c.name]),c] as const))).values()];
  if(!points.length)return <p>저장된 평가가 없습니다.</p>;

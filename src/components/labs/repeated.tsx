@@ -218,7 +218,10 @@ function BandList({ data }: { data: ReturnType<typeof bands> }) {
           {(x.series.length < 3 || x.count < 10) && (
             <p>시험 3회, 같은 배점 10문항이 모이기 전에는 수치만 비교해요.</p>
           )}
-          <p>감점률 = 감점 ÷ 해당 배점의 총점 × 100</p>
+          <details>
+            <summary>감점률 계산 기준</summary>
+            <p>감점률 = 감점 ÷ 해당 배점의 총점 × 100</p>
+          </details>
           {x.series.map((v) => (
             <div key={v.row.attempt_id}>
               <a href={byAttempt(v.row)}>
@@ -399,17 +402,18 @@ async function steps(api: API, a: Exam, b: Exam, missed: Answer[]) {
     ...lines,
     "복습 " +
       missedAgain.samples +
-      "문항 중 다시 틀린 문제 " +
+      "문항 중 다시 틀림 " +
       missedAgain.value +
-      "개 · 미응답 " +
+      "문항 · 미응답 " +
       reviewed.filter((q) => q.submitted_answer == null && !q.is_correct)
         .length +
-      "개",
+      "문항",
   ];
 }
 
 export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
   const [result, set] = useState<React.ReactNode>();
+  const [selection, choose] = useState("");
   const [busy, pending] = useState(false);
   const ranges = group(
     rows.filter((r) => r.raw_score != null),
@@ -426,7 +430,8 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
   const pairs = rows.flatMap((b) =>
     rows.filter((a) => prior(a, b)).map((a) => ({ a, b })),
   );
-  async function run(task: () => Promise<React.ReactNode>) {
+  async function run(key: string, task: () => Promise<React.ReactNode>) {
+    choose(key);
     pending(true);
     set(null);
     try {
@@ -443,7 +448,7 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
   return (
     <details className="exam-patterns">
       <summary>원점수 범위와 배점별 취약점 분석</summary>
-      <p>조회한 시험의 최저점과 최고점이에요. 시험마다 난이도가 달라요.</p>
+      <p>현재 목록의 최저점과 최고점이에요. 시험마다 난이도가 달라요.</p>
       {ranges.map((xs) => {
         const raw = xs.map((x) => x.raw_score!);
         const spread = observe(
@@ -473,15 +478,16 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
         );
       })}
       <p>
-        불러온 기록의 같은 과목·학년도·학년·시험지 유형·만점·채점 방식에서 첫
-        응시만 비교해요. 배점은 난이도를 뜻하지 않아요.
+        현재 목록 · 시험별 첫 응시 기준. 같은 과목·학년도·학년·시험지
+        유형·만점·채점 방식만 비교해요. 배점은 난이도를 뜻하지 않아요.
       </p>
       {scopes.map((xs) => (
         <button
           key={xs[0].attempt_id}
+          aria-pressed={selection === xs[0].attempt_id}
           disabled={busy}
           onClick={() =>
-            run(async () => {
+            run(xs[0].attempt_id!, async () => {
               const data: Exam[] = [];
               for (const row of xs) data.push(await read(api, row));
               return <BandList data={bands(data)} />;
@@ -498,9 +504,10 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
       {pairs.map(({ a, b }) => (
         <button
           key={a.attempt_id + ":" + b.attempt_id}
+          aria-pressed={selection === a.attempt_id + ":" + b.attempt_id}
           disabled={busy}
           onClick={() =>
-            run(async () => {
+            run(a.attempt_id + ":" + b.attempt_id, async () => {
               const first = await read(api, a),
                 next = await read(api, b);
               const missed = recovery(first, next);
@@ -544,7 +551,7 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
                     ] as const
                   ).map(([label, group]) => (
                     <p key={label}>
-                      {label} {group.length}개
+                      {label} · {group.length}문항
                       {group.length > 0 &&
                         " · " +
                           group.map((q) => q.question_number).join(", ") +

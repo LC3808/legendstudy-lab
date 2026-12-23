@@ -53,7 +53,7 @@ it("does not write on edit or auto-retry a conflict", async () => {
     target: { value: "40" },
   });
   expect(save).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("내 계정에 목표 저장"));
+  fireEvent.click(screen.getByText("목표 저장"));
   expect(await screen.findByRole("alert")).toHaveTextContent("다른 기기");
   expect(save).toHaveBeenCalledOnce();
   expect(save).toHaveBeenCalledWith(40, 0);

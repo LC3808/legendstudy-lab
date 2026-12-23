@@ -61,7 +61,7 @@ export function GoalComparison({ goals }: { goals: Goal[] }) {
               </section>
             ))}
           </div>
-          <h3>나의 기록</h3>
+          <h3>나의 성적</h3>
           <p>
             성적 기록 보유 여부로 지원 자격이나 합격 가능성을 판단하지 않습니다.
           </p>

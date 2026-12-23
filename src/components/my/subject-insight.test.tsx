@@ -66,7 +66,9 @@ it("switching subjects changes score, activity, review state and exam link", () 
     />,
   );
   expect(screen.getByText("12/17 ~ 12/23 · 27분")).toBeTruthy();
-  expect(screen.getByText("조회한 오답 1개 · 미복습 0개")).toBeTruthy();
+  expect(
+    screen.getByText("오답 기록 1문항 · 아직 복습하지 않은 문제 0문항"),
+  ).toBeTruthy();
   expect(screen.getByText(/0\/100점/).getAttribute("href")).toContain(
     "attempt=a",
   );

@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 export function GradeTrend({
-  periods,
-  means,
+  periods: observed,
+  means: grades,
   max,
 }: {
   periods: number[];
@@ -10,6 +10,17 @@ export function GradeTrend({
   max: number;
 }) {
   const [choice, pick] = useState<number>();
+  // A missing semester is a gap in the plot, never an extra observation.
+  const periods: number[] = [];
+  const means: (number | null)[] = [];
+  observed.forEach((t, i) => {
+    if (i > 0 && t - observed[i - 1] > 1) {
+      periods.push(t - 1);
+      means.push(null);
+    }
+    periods.push(t);
+    means.push(grades[i]);
+  });
   const selected =
     choice !== undefined && periods.includes(choice)
       ? periods.indexOf(choice)
@@ -20,7 +31,7 @@ export function GradeTrend({
   const label = (t: number) =>
     Math.floor((t - 1) / 2) + "년 " + (((t - 1) % 2) + 1) + "학기";
   const score = (i: number) =>
-    means[i] == null ? "자료 부족" : means[i]!.toFixed(2) + "등급";
+    means[i] == null ? "기록 없음" : means[i]!.toFixed(2) + "등급";
   return (
     <div className="grade-trend">
       <strong aria-live="polite">
@@ -47,7 +58,7 @@ export function GradeTrend({
                   x2={x(i)}
                   y2={y(v)}
                   vectorEffect="non-scaling-stroke"
-                  stroke="#285ece"
+                  stroke="var(--analysis-selected)"
                   strokeWidth={3}
                 />
               ) : null,
@@ -55,13 +66,14 @@ export function GradeTrend({
           </svg>
           {periods.map((t, i) => (
             <button
+              type="button"
               aria-pressed={selected === i}
               aria-label={label(t) + " " + score(i)}
               onClick={() => pick(t)}
               key={i}
             >
               {means[i] != null ? <i style={{ top: y(means[i]!) }} /> : null}
-              {label(t)}
+              {means[i] == null ? "기록 없음" : label(t)}
             </button>
           ))}
         </div>

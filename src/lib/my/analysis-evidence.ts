@@ -88,8 +88,8 @@ const definitions = {
   ],
   M9: [
     "문항",
-    "단원 태그 확인 전 보류",
-    "personal_learning_v2",
+    "근거가 확인된 문항만 분석해요",
+    "m9_classified_v1",
     "/lab/csat-mock",
   ],
   E1: [
@@ -154,7 +154,7 @@ const definitions = {
   ],
   S6: ["%", "일별 또는 주별 목표 대비 활동", "study_execution_v1", "/study"],
   X1: ["ms", "같은 과목명 최근 7일 활동", "personal_learning_v2", "/study"],
-  X2: ["문항", "조회한 복습 문항", "personal_learning_v2", "/wrong-notes"],
+  X2: ["문항", "복습 기록", "personal_learning_v2", "/wrong-notes"],
   X3: [
     "개",
     "공식 조건이 확인된 관심 전형",
@@ -179,6 +179,7 @@ export function observe(
     samples?: number;
     partial?: boolean;
     comparison?: boolean;
+    verifiedClassification?: boolean;
     reason?: string;
   } = {},
 ) {
@@ -192,7 +193,10 @@ export function observe(
     (value !== null && !Number.isFinite(value))
   )
     throw Error("Invalid observation");
-  const blocked = metric === "M9" || metric === "X4";
+  const blocked =
+    metric === "X4" ||
+    (metric === "M9" &&
+      (!opts.verifiedClassification || inputs.some(([, rev]) => !rev?.trim())));
   const result =
     blocked || !inputs.length || !samples || (opts.comparison && samples < 2)
       ? null

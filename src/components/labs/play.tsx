@@ -1,8 +1,8 @@
 import { LossExplorer, personalQA } from "./personal";
 import { useRouter } from "next/navigation";
 import { useCallback, useState, useEffect, useRef } from "react";
-import { MaterialPdfViewer } from "../materials/pdf-viewer";
-import { hashPdf } from "@/lib/materials/pdf";
+import { Pdf } from "./exam-pdf";
+import { TopicPractice } from "./topic-practice";
 import {
   type API,
   type Paper,
@@ -76,55 +76,6 @@ export function Play({ api, params }: View) {
   const key = params.get("paper") || "";
   const read = useCallback(() => prepare(api, key), [api, key]);
   return <Load read={read}>{(data) => <Sheet api={api} {...data} />}</Load>;
-}
-function Pdf({
-  api,
-  exam,
-  subject,
-  explanation = false,
-}: {
-  api: API;
-  exam: string;
-  subject: string;
-  explanation?: boolean;
-}) {
-  const load = useCallback(async () => {
-    const { data, error } = await api.client
-      .from("resources")
-      .select("id,title")
-      .eq("content_item_id", exam)
-      .eq("exam_subject_id", subject)
-      .eq("resource_type", explanation ? "answer_explanation" : "question")
-      .eq("is_active", true);
-    const files = data?.filter(
-      (r) => !r.title.includes("짝수형") && /\.pdf/i.test(r.title),
-    );
-    if (error || files?.length !== 1) throw Error();
-    const id = files[0].id;
-    await api.check();
-    const token = (await api.client.auth.getSession()).data.session
-      ?.access_token;
-    if (!token) throw Error();
-    const response = await fetch("/api/materials/exam-paper", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ id }),
-      redirect: "error",
-    });
-    if (!response.ok) throw Error();
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    await hashPdf(bytes);
-    return bytes;
-  }, [api, exam, subject, explanation]);
-  return (
-    <MaterialPdfViewer
-      load={load}
-      positionKey={["lab", api.owner, exam, subject, explanation].join(":")}
-    />
-  );
 }
 type Draft = { id: string; answers: (number | null)[]; end: number };
 function minutes(p: Paper) {
@@ -430,10 +381,13 @@ export function Results({ api, params }: View) {
               }}
             />
           )}
+          {personalQA && process.env.NEXT_PUBLIC_APP96_M9 === "true" && (
+            <TopicPractice key={api.owner + ":" + r.id} api={api} attempt={r.id} />
+          )}
           <article>
             <h2 id="selected-answers" tabIndex={-1}>
               문항별 결과 · {filter}
-              {selected && " (" + selected.length + "개)"}
+              {selected && " (" + selected.length + "문항)"}
             </h2>
             <div className="bar">
               {["전체", "정답", "오답", "미응답"].map((k) => (
@@ -468,7 +422,7 @@ export function Results({ api, params }: View) {
                     ? "모두 인정"
                     : (a.accepted_answers_snapshot?.join(", ") ??
                       a.correct_answer_snapshot)}
-                  <b>{state(a)}</b>
+                  <b>{personalQA && a.all_credit_snapshot ? "전원 정답" : state(a)}</b>
                   {personalQA &&
                     selected?.length === 1 &&
                     wrongEnabled &&

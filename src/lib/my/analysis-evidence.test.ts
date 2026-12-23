@@ -19,6 +19,14 @@ it("covers 32 contracts, preserves unknown revisions, excludes blocked values", 
     "M9",
     "X4",
   ]);
+  expect(
+    observe("M9", 1, "sample", [...inputs], { verifiedClassification: true })
+      .value,
+  ).toBeNull();
+  expect(
+    observe("M9", 1, "sample", [inputs[0]], { verifiedClassification: true })
+      .value,
+  ).toBe(1);
   expect(observe("M6", 0, "sample", [...inputs]).value).toBe(0);
   expect(
     observe("G5", 1, "sample", [inputs[0]], { comparison: true }).value,

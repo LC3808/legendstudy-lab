@@ -282,7 +282,7 @@ function Simulator({
                   {mean.toFixed(2) === average.toFixed(2)
                     ? "평균과 같음"
                     : Math.abs(mean - average).toFixed(2) +
-                      (mean < average ? "등급 우수" : "등급 낮음")}
+                      (mean < average ? "등급 우수" : "등급 부족")}
                   <span className="grade-track" aria-hidden>
                     <i style={{ width: pct(mean) }} />
                     <b style={{ left: pct(average) }} />
@@ -314,7 +314,7 @@ function Simulator({
                 <p>
                   학기당 평균 변화 · {trend.span}학기 간격 ·{" "}
                   {Math.abs(trend.speed).toFixed(2)}등급{" "}
-                  {trend.speed > 0 ? "개선" : trend.speed < 0 ? "하락" : "변화"}
+                  {trend.speed > 0 ? "개선" : trend.speed < 0 ? "악화" : "변화"}
                 </p>
                 {trend.means.length >= 3 ? (
                   <>
@@ -343,7 +343,7 @@ function Simulator({
       </div>
       <h3>성적 시뮬레이터</h3>
       <p>예상 등급은 저장되지 않아요. 대학별 환산점수와 달라요.</p>
-      <div className="grade-pair">
+      <div className="grade-pair grade-simulator">
         <div>
           <GradeTarget
             key={scope}
@@ -374,32 +374,51 @@ function Simulator({
               예상 등급 ·{" "}
               {rows.filter((r) => !group || r.group === group).length}과목
             </strong>
-            <button onClick={() => set({})}>시뮬레이션 초기화</button>
+            <button
+              type="button"
+              onClick={() =>
+                set({
+                  ...changes,
+                  ...Object.fromEntries(
+                    rows
+                      .filter((r) => !group || r.group === group)
+                      .map((r) => [r.id, Math.max(1, r.rank - 1)]),
+                  ),
+                })
+              }
+            >
+              선택 범위 모두 실제보다 한 등급 올리기
+            </button>
+            <button type="button" onClick={() => set({})}>
+              시뮬레이션 초기화
+            </button>
           </div>
-          {rows
-            .filter((r) => !group || r.group === group)
-            .map((r) => (
-              <div className="grade-course" key={r.id}>
-                <div>
-                  <b>{r.name}</b>
-                  <br />
-                  {r.weight / 100}학점·단위 · 실제 {r.rank}등급
+          <div className="grade-courses">
+            {rows
+              .filter((r) => !group || r.group === group)
+              .map((r) => (
+                <div className="grade-course" key={r.id}>
+                  <div>
+                    <b>{r.name}</b>
+                    <br />
+                    {r.weight / 100}학점·단위 · 실제 {r.rank}등급
+                  </div>
+                  <select
+                    aria-label={r.name + " 예상 등급"}
+                    value={changes[r.id] ?? r.rank}
+                    onChange={(e) =>
+                      set({ ...changes, [r.id]: Number(e.target.value) })
+                    }
+                  >
+                    {Array.from({ length: max }, (_, i) => (
+                      <option key={i} value={i + 1}>
+                        예상 {i + 1}등급
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <select
-                  aria-label={r.name + " 예상 등급"}
-                  value={changes[r.id] ?? r.rank}
-                  onChange={(e) =>
-                    set({ ...changes, [r.id]: Number(e.target.value) })
-                  }
-                >
-                  {Array.from({ length: max }, (_, i) => (
-                    <option key={i} value={i + 1}>
-                      예상 {i + 1}등급
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
+              ))}
+          </div>
         </section>
       </div>
       <details>
@@ -416,14 +435,10 @@ function Simulator({
                 <>
                   {" · 학기 평균 " +
                     weighted(rows, { [r.id]: r.rank - 1 })!.toFixed(2) +
-                    "등급 · 누적 평균 " +
-                    impacts.get(r.id)!.value!.toFixed(2) +
-                    "등급 개선"}
-                  <span className="grade-track" aria-hidden>
-                    <i
-                      style={{ width: (r.weight / totalWeight) * 100 + "%" }}
-                    />
-                  </span>
+                    "등급 · "}
+                  <strong>
+                    누적 평균 {impacts.get(r.id)!.value!.toFixed(2)}등급 개선
+                  </strong>
                 </>
               )}
             </div>
@@ -512,6 +527,15 @@ export function LossExplorer({
     (a) => !a.is_correct && a.submitted_answer == null,
   ).length;
   const missed = attempt.answers.filter((a) => !a.is_correct);
+  const combined = unanswered > blank ? "감점된 오답·미응답" : "오답·미응답";
+  const outcome = (a: Answer) =>
+    a.all_credit_snapshot
+      ? "전원 정답"
+      : a.is_correct
+        ? "정답"
+        : a.submitted_answer === null
+          ? "미응답"
+          : "오답";
   return (
     <article className="exam-review">
       <div className="bar">
@@ -538,6 +562,7 @@ export function LossExplorer({
         {(["득점", "오답 감점", "미응답 감점"] as const).map((label, i) => (
           <button
             key={label}
+            data-result={["hit", "miss", "blank"][i]}
             onClick={() =>
               select(
                 attempt.answers.filter((a) =>
@@ -559,8 +584,11 @@ export function LossExplorer({
         {unanswered > blank &&
           " · 전원 정답 " + (unanswered - blank) + "문항은 득점에 포함"}
       </p>
-      <button onClick={() => select(missed, "전체 오답")}>
-        전체 오답 {missed.length}문항 보기
+      <button
+        disabled={!missed.length}
+        onClick={() => select(missed, combined)}
+      >
+        {combined} {missed.length}문항 보기
       </button>
       <h3>{mode}별 오답 분석</h3>
       <p>감점률은 해당 문항의 총 배점 중 감점된 비율이에요.</p>
@@ -574,7 +602,7 @@ export function LossExplorer({
               select(attempt.answers, "전체");
             }}
           >
-            {m}별
+            {m === "구간" ? "5문항 구간별" : "배점별"}
           </button>
         ))}
       </div>
@@ -632,13 +660,7 @@ export function LossExplorer({
                   </button>
                 </td>
                 <td>{a.points_snapshot}점</td>
-                <td>
-                  {a.is_correct
-                    ? "정답"
-                    : a.submitted_answer === null
-                      ? "미응답"
-                      : "오답"}
-                </td>
+                <td>{outcome(a)}</td>
               </tr>
             ))}
           </tbody>
@@ -653,11 +675,7 @@ export function LossExplorer({
                 "번 " +
                 a.points_snapshot +
                 "점 " +
-                (a.is_correct
-                  ? "정답"
-                  : a.submitted_answer === null
-                    ? "미응답"
-                    : "오답")
+                outcome(a)
               }
               data-result={
                 a.is_correct

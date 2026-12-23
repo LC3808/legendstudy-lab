@@ -105,7 +105,7 @@ export function GoalEditor({
   }
   return (
     <section>
-      <h3>내 계정 공부시간 목표</h3>
+      <h3>공부시간 목표</h3>
       {(
         [
           ["오늘", summary.today_ms, goal.daily_minutes],
@@ -151,7 +151,7 @@ export function GoalEditor({
       ))}
       <form onSubmit={submit}>
         <fieldset disabled={status !== "ready"}>
-          <legend>계정 목표 변경 · 0분은 미설정</legend>
+          <legend>목표 설정 · 0분은 미설정</legend>
           <label>
             하루 목표(분){" "}
             <input
@@ -177,7 +177,7 @@ export function GoalEditor({
             />
           </label>
           <button type="submit" className="button button--outline">
-            {status === "saving" ? "저장 중" : "내 계정에 목표 저장"}
+            {status === "saving" ? "저장 중" : "목표 저장"}
           </button>
         </fieldset>
       </form>

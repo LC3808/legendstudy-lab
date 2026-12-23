@@ -255,7 +255,7 @@ export function SubjectView({
     observe(
       "X2",
       entry.notes.filter((n) => n.review_state === "reviewed").length,
-      "조회한 오답",
+      "오답 기록",
       entry.notes.map((n) => [
         n.key_id + "/" + n.number,
         String(n.review_revision),
@@ -339,8 +339,8 @@ export function SubjectView({
               ))}
             {entry.notes && (
               <p>
-                조회한 오답 {entry.notes.length}개 · 미복습{" "}
-                {entry.notes.length - (reviewed?.value ?? 0)}개
+                오답 기록 {entry.notes.length}문항 · 아직 복습하지 않은 문제{" "}
+                {entry.notes.length - (reviewed?.value ?? 0)}문항
               </p>
             )}
           </div>
@@ -367,7 +367,7 @@ export function SubjectView({
           <ExamPatterns key={entry.name} api={api} rows={entry.exams} />
           <p>
             같은 과목명의 기록만 모았어요. 공부시간은 최근 7일, 자동채점은
-            조회한 기록 중 최근 두 건입니다. 복습 완료와 다시 풀어서 맞힌 문제는
+            확인한 기록 중 최근 두 건이에요. 복습 완료와 다시 풀어서 맞힌 문제는
             구분해요.
           </p>
         </>

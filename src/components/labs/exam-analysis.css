@@ -8,13 +8,20 @@
   flex-wrap: wrap;
   gap: 4px 20px;
   font-size: 1.45rem;
-  color: #254eb0;
+  color: var(--analysis-correct);
 }
 .student-lab .exam-total b + b {
-  color: #a53c21;
+  color: var(--analysis-loss);
 }
+.student-lab .exam-review > .analysis-meter i:first-child {
+  background: var(--analysis-correct);
+}
+.student-lab .exam-review > .analysis-meter i:nth-child(3) {
+  background: var(--analysis-missing);
+}
+.student-lab .exam-review > .analysis-meter i:nth-child(2),
 .student-lab .exam-review .analysis-grid .analysis-meter i {
-  background: #b54324;
+  background: var(--analysis-loss);
 }
 .student-lab .exam-map {
   display: grid;
@@ -25,9 +32,24 @@
   padding: 6px 2px;
   font-variant-numeric: tabular-nums;
 }
-.student-lab .exam-map button[data-result="hit"] {
-  color: #2148a0;
-  background: #edf4ff;
+.student-lab .exam-review button[data-result="hit"] {
+  color: var(--analysis-correct);
+  background: color-mix(in srgb, var(--analysis-correct) 7%, white);
+}
+.student-lab .exam-review button[data-result="miss"] {
+  color: var(--analysis-loss);
+}
+.student-lab .exam-review button[data-result="blank"] {
+  color: var(--analysis-missing);
+}
+.student-lab
+  :is(.exam-review, .exam-patterns)
+  button[aria-pressed="true"]::before {
+  content: "✓ ";
+  margin-inline-end: 0.25em;
+}
+.student-lab .exam-review > button + h3 {
+  margin-block-start: 1rem;
 }
 .student-lab .exam-review table {
   width: 100%;
