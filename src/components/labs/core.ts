@@ -76,7 +76,7 @@ export async function catalog({ client }: API, key?: string) {
   const papers: Paper[] = [];
   for (let i = 0; ; i += 500) {
     const query = client
-      .from("mock_exam_scoring_availability_v3")
+      .from("mock_exam_scoring_availability_v4")
       .select("*")
       .eq("availability", "scoring_available");
     if (key) query.eq("answer_key_version_id", key);
