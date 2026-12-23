@@ -1,5 +1,8 @@
 "use client";
+import { observe } from "@/lib/my/analysis-evidence";
 import { useState } from "react";
+import { GradeTarget } from "./grade-target";
+import type { API } from "./core";
 import type { Course } from "./school";
 import type { Answer, Attempt } from "./play";
 
@@ -26,6 +29,8 @@ export function scoredCourses(courses: Course[]) {
       {
         id,
         revision,
+        year: context.academic_year,
+        semester: context.semester,
         max,
         weight,
         rank,
@@ -34,8 +39,6 @@ export function scoredCourses(courses: Course[]) {
         term:
           context.academic_year +
           "년 " +
-          context.grade +
-          "학년 " +
           context.semester +
           "학기 · " +
           max +
@@ -55,7 +58,52 @@ export function weighted(rows: Ranked, changes: Record<string, number> = {}) {
     ? Math.floor((value * 200 + weight) / (weight * 2)) / 100
     : null;
 }
-export function GradeExplorer({ courses }: { courses: Course[] }) {
+export function subjectTrend(courses: Course[], rows: Ranked, group: string) {
+  const t = trendWithSources(courses, rows, group);
+  return (
+    t && { periods: t.periods, means: t.means, span: t.span, speed: t.speed }
+  );
+}
+function trendWithSources(courses: Course[], rows: Ranked, group: string) {
+  const first = rows[0];
+  if (!first || !group || group === "미분류") return null;
+  const end = first.year * 2 + first.semester;
+  const replaced = new Set(courses.map((c) => c.values.replaces_course_key));
+  const raw = courses.filter(
+    (c) =>
+      !replaced.has(c.id) &&
+      !["not_taken", "not_completed"].includes(
+        String(c.values.completion_status),
+      ) &&
+      c.values.subject_group === group &&
+      c.values.scheme === "rank" + first.max &&
+      c.context.academic_year * 2 + c.context.semester <= end,
+  );
+  const ids = new Set(raw.map((c) => c.id));
+  const history = scoredCourses(courses).filter((c) => ids.has(c.id));
+  if (!history.length || history.length !== raw.length) return null;
+  const periods = [
+    ...new Set(history.map((c) => c.year * 2 + c.semester)),
+  ].sort((a, b) => a - b);
+  const means = periods.map((t) =>
+    weighted(history.filter((r) => r.year * 2 + r.semester === t))!,
+  );
+  const span = end - periods[0];
+  return {
+    history,
+    periods,
+    means,
+    span,
+    speed: span > 0 ? (means[0] - means[means.length - 1]) / span : null,
+  };
+}
+export function GradeExplorer({
+  courses,
+  api,
+}: {
+  courses: Course[];
+  api?: API;
+}) {
   const rows = scoredCourses(courses);
   const terms = [...new Set(rows.map((r) => r.term))].sort().reverse();
   const [chosen, choose] = useState("");
@@ -76,23 +124,116 @@ export function GradeExplorer({ courses }: { courses: Course[] }) {
               ))}
             </select>
           </label>
-          <Simulator key={JSON.stringify(selection)} rows={selection} />
+          <Simulator
+            key={JSON.stringify(selection)}
+            rows={selection}
+            courses={courses}
+            api={api}
+          />
         </>
       )}
     </article>
   );
 }
-function Simulator({ rows }: { rows: Ranked }) {
+function Simulator({
+  rows,
+  courses,
+  api,
+}: {
+  rows: Ranked;
+  courses: Course[];
+  api?: API;
+}) {
   const [changes, set] = useState<Record<string, number>>({});
   const [group, pick] = useState("");
   const average = weighted(rows)!;
   const max = rows[0].max;
   const groups = [...new Set(rows.map((r) => r.group))];
+  const named = groups.filter((g) => g !== "미분류");
+  const means = named.map((g) => weighted(rows.filter((r) => r.group === g))!);
+  const trend = trendWithSources(courses, rows, group || named[0]);
+  const scope = group === "미분류" ? "" : group;
+  const source = (items: Ranked) =>
+    items.map((r) => [r.id, String(r.revision)] as const);
+  const all = scoredCourses(courses).filter((r) => r.max === max);
+  const label = rows[0].term;
+  const name = group || named[0];
+  const historyLabel = trend
+    ? Math.floor((trend.periods[0] - 1) / 2) +
+      "년 " +
+      (((trend.periods[0] - 1) % 2) + 1) +
+      "학기 ~ " +
+      label +
+      " · " +
+      name
+    : label;
+  const evidence = [
+    observe("G1", weighted(all), "누적 · " + max + "등급제", source(all)),
+    ...(named.includes(name)
+      ? [
+          observe(
+            "G3",
+            means[named.indexOf(name)] - average,
+            label + " · " + name,
+            source(rows),
+          ),
+        ]
+      : []),
+    observe(
+      "G4",
+      means.length < 2 ? null : Math.max(...means) - Math.min(...means),
+      label,
+      source(rows),
+      { samples: means.length },
+    ),
+    ...(trend
+      ? [
+          observe("G5", trend.speed, historyLabel, source(trend.history), {
+            samples: trend.periods.length,
+            comparison: true,
+          }),
+          observe(
+            "G6",
+            trend.means.length >= 3
+              ? Math.max(...trend.means) - Math.min(...trend.means)
+              : null,
+            historyLabel,
+            source(trend.history),
+            { samples: trend.periods.length },
+          ),
+        ]
+      : []),
+  ];
+  const totalWeight = all.reduce((n, r) => n + r.weight, 0);
+  const impacts = new Map(
+    all
+      .filter((r) => r.rank > 1)
+      .map((r) => [
+        r.id,
+        observe(
+          "G7",
+          r.weight / totalWeight,
+          "누적 · " + max + "등급제 · " + r.name,
+          source(all),
+        ),
+      ]),
+  );
+  const selected = rows.filter((r) => !scope || r.group === scope);
   return (
     <>
       <p>
         산출 가능 {rows.length}과목 · 낮을수록 우수 · 이 학기의 실제 평균 기준
       </p>
+      <details>
+        <summary>분석 기준과 표본</summary>
+        {evidence.map((e) => (
+          <p key={e.metric}>
+            {e.basis} · {e.period} · 표본 {e.samples}개 ·{" "}
+            {e.value === null ? "기록 부족" : e.value.toFixed(2) + e.unit} ·{" "}
+            {e.rule}
+          </p>
+        ))}
+      </details>
       <div className="analysis-grid">
         {groups.map((g) => {
           const mean = weighted(rows.filter((r) => r.group === g))!;
@@ -114,6 +255,54 @@ function Simulator({ rows }: { rows: Ranked }) {
           );
         })}
       </div>
+      {means.length >= 2 && (
+        <p>
+          교과 간 최대 차이{" "}
+          {(Math.max(...means) - Math.min(...means)).toFixed(2)}등급
+        </p>
+      )}
+      {trend && (
+        <details>
+          <summary>
+            {group || named[0]} · {trend.periods.length}학기
+          </summary>
+          {trend.periods.map((t, i) => (
+            <p key={t}>
+              {Math.floor((t - 1) / 2)}년 {((t - 1) % 2) + 1}학기 ·{" "}
+              {trend.means[i].toFixed(2)}등급
+            </p>
+          ))}
+          {trend.speed !== null ? (
+            <p>
+              첫 기록부터 {trend.span}학기 동안 학기당{" "}
+              {Math.abs(trend.speed).toFixed(2)}등급{" "}
+              {trend.speed > 0 ? "개선" : trend.speed < 0 ? "하락" : "변화"}
+            </p>
+          ) : (
+            <p>두 학기부터 변화량을 확인할 수 있어요.</p>
+          )}
+          {trend.means.length >= 3 && (
+            <p>
+              성적 범위 {Math.min(...trend.means).toFixed(2)}~
+              {Math.max(...trend.means).toFixed(2)}등급
+            </p>
+          )}
+        </details>
+      )}
+      {api && personalQA && process.env.NEXT_PUBLIC_APP96_GOALS === "true" && (
+        <GradeTarget
+          key={scope}
+          api={api}
+          scope={{
+            p_subject: scope,
+            p_scale: max,
+            p_year: rows[0].year,
+            p_semester: rows[0].semester,
+          }}
+          actual={weighted(selected)!}
+          forecast={weighted(selected, changes)!}
+        />
+      )}
       <h3 aria-live="polite">
         실제 {average.toFixed(2)} → 가정 {weighted(rows, changes)!.toFixed(2)}
         등급
@@ -133,6 +322,12 @@ function Simulator({ rows }: { rows: Ranked }) {
               ? "최고 등급"
               : "한 등급 개선 시 평균 " +
                 weighted(rows, { [r.id]: r.rank - 1 })!.toFixed(2)}
+            {impacts.has(r.id) && (
+              <p>
+                한 등급 개선 시 누적 평균 {impacts.get(r.id)!.value!.toFixed(2)}
+                등급 개선
+              </p>
+            )}
             <label>
               {r.name} 가정{" "}
               <select
@@ -214,11 +409,26 @@ export function LossExplorer({
   const key = (a: Answer) =>
     mode === "배점"
       ? a.points_snapshot
-      : Math.floor((a.question_number - 1) / 10) * 10 + 1;
+      : Math.floor((a.question_number - 1) / 5) * 5 + 1;
   const keys = [...new Set(attempt.answers.map(key))].sort((a, b) => a - b);
   return (
     <article>
       <h2>점수 손실 · {total.wrong + total.blank}점</h2>
+      <p>
+        미응답{" "}
+        {
+          observe(
+            "M4",
+            attempt.answers.filter((a) => a.submitted_answer == null).length,
+            "현재 응시",
+            attempt.answers.map((a) => [
+              attempt.id + "/" + a.question_number,
+              null,
+            ]),
+          ).value
+        }
+        문항 · 전원 정답은 획득에 포함
+      </p>
       <div className="analysis-meter" aria-hidden>
         {[total.earned, total.wrong, total.blank].map((v, i) => (
           <i key={i} style={{ width: (v / total.max) * 100 + "%" }} />
@@ -270,7 +480,13 @@ export function LossExplorer({
                 "~" +
                 Math.max(...rows.map((a) => a.question_number)) +
                 "번";
-          const rate = ((wrong + blank) * 100) / max;
+          const loss = observe(
+            mode === "배점" ? "M3" : "M5",
+            wrong + blank,
+            label,
+            rows.map((a) => [attempt.id + "/" + a.question_number, null]),
+          );
+          const rate = (loss.value! * 100) / max;
           return (
             <button key={k} onClick={() => select(rows, label)}>
               {label} · {wrong + blank}/{max}점 손실 ({rate.toFixed(1)}%)

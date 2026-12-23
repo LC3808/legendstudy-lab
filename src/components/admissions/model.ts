@@ -28,6 +28,8 @@ export type Uni = School & {
   sources: { url: string; title: string }[];
 };
 export type Track = {
+  verification_status?: string;
+  revision?: number;
   id: string;
   name: string;
   phase: string;

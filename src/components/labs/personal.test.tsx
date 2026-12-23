@@ -98,3 +98,21 @@ it("uses the same KST day in the study chart and table", async () => {
   expect(screen.getByRole("table")).toBeVisible();
   expect(screen.getByRole("cell", { name: "1분" })).toBeVisible();
 });
+
+it("splits question six into a second five-question window", () => {
+  const row = {
+    ...attempt,
+    raw_score: 0,
+    max_score: 24,
+    answers: Array.from({ length: 6 }, (_, i) => ({
+      ...attempt.answers[2],
+      question_number: i + 1,
+    })),
+  };
+  const select = vi.fn();
+  render(<LossExplorer attempt={row} select={select} />);
+  fireEvent.click(screen.getByText("구간별"));
+  expect(screen.getByText(/1~5번/)).toBeVisible();
+  fireEvent.click(screen.getByText(/6~6번/));
+  expect(select).toHaveBeenLastCalledWith([row.answers[5]], "6~6번");
+});

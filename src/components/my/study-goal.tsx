@@ -1,4 +1,5 @@
 "use client";
+import { observe } from "@/lib/my/analysis-evidence";
 import { useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertOwner } from "@/lib/my/data";
@@ -117,7 +118,21 @@ export function GoalEditor({
             {goalMinutes
               ? studyDuration(actual) +
                 " / " +
-                studyDuration(goalMinutes * 60000)
+                studyDuration(goalMinutes * 60000) +
+                " · 목표 " +
+                observe(
+                  "S6",
+                  Math.floor((actual * 100) / (goalMinutes * 60000)),
+                  label,
+                  [
+                    ["study_summary", null],
+                    [
+                      label === "오늘" ? "daily_minutes" : "weekly_minutes",
+                      String(goal.revision),
+                    ],
+                  ],
+                ).value +
+                "%"
               : "목표 미설정"}
           </b>
           {goalMinutes > 0 && (

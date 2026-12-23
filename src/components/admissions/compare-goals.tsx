@@ -1,3 +1,4 @@
+import { observe } from "@/lib/my/analysis-evidence";
 import { useState } from "react";
 import { LearningActions } from "../my/learning-actions";
 import type { Goal, Unit } from "./model";
@@ -76,9 +77,27 @@ function OfficialTracks({ goal }: { goal: Goal }) {
     p_year: goal.year,
   });
   if (!data) return status;
-  const rows = data.tracks.filter((t) => goal.track_ids.includes(t.id));
+  if (
+    data.unit_id !== goal.unit_id ||
+    data.year !== goal.year ||
+    data.university_id !== goal.university_id
+  )
+    return <p>관심 전형의 공식 조건을 확인해 주세요.</p>;
+  const rows = data.tracks.filter(
+    (t) =>
+      goal.track_ids.includes(t.id) && t.verification_status === "VERIFIED",
+  );
+  const verified = observe(
+    "X3",
+    rows.length,
+    goal.year + "학년도",
+    rows.map((t) => [t.id, t.revision?.toString() ?? null]),
+  );
   return (
     <>
+      {verified.value !== null && (
+        <p>공식 조건을 확인한 관심 전형 {verified.value}개</p>
+      )}
       {rows.length !== goal.track_ids.length && (
         <p>연결되지 않은 전형은 공식 자료에서 확인하세요.</p>
       )}
@@ -88,7 +107,7 @@ function OfficialTracks({ goal }: { goal: Goal }) {
             {t.phase} · {t.name} · {t.kind}
           </strong>
           <p>모집인원 {t.quota == null ? "미확인" : t.quota + "명"}</p>
-          {["전형 요소", "수능최저"].map((name) => (
+          {["전형 요소", "수능최저", "학생부 반영"].map((name) => (
             <p key={name}>
               {name} · {t.details?.[name] || "공식 자료 확인 필요"}
             </p>

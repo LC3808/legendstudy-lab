@@ -1,3 +1,4 @@
+import { observe } from "@/lib/my/analysis-evidence";
 import type { Report } from "@/lib/my/evaluation-report";
 type Reviews = NonNullable<Report["previousReviews"]>;
 export function reviewProgress(reviews: Reviews) {
@@ -32,7 +33,16 @@ export function ReviewProgress({ reviews }: { reviews?: Reviews }) {
       {judged ? (
         <>
           <strong>
-            해결 {resolved}/{judged}개 · {Math.round((100 * resolved) / judged)}
+            해결 {resolved}/{judged}개 ·{" "}
+            {
+              observe(
+                "E3",
+                Math.round((100 * resolved) / judged),
+                "이전 개선 과제",
+                reviews.map((_, i) => ["previous_reviews/" + i, null]),
+                { samples: judged },
+              ).value
+            }
             %
           </strong>
           <progress

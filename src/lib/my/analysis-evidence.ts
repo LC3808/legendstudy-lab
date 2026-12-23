@@ -1,0 +1,201 @@
+// Same in-memory projection as the native client. Never log source IDs.
+const definitions = {
+  G1: [
+    "등급",
+    "동일 등급제 이수 과목 가중 평균",
+    "weighted_rank_v1",
+    "/lab/school-record",
+  ],
+  G2: [
+    "등급",
+    "동일 등급제 두 학기 차이",
+    "weighted_rank_v1",
+    "/lab/school-record",
+  ],
+  G3: [
+    "등급",
+    "교과 평균과 해당 학기 평균 차이",
+    "weighted_rank_v1",
+    "/lab/school-record",
+  ],
+  G4: [
+    "등급",
+    "동일 학기 최고·최저 교과 차이",
+    "weighted_rank_v1",
+    "/lab/school-record",
+  ],
+  G5: [
+    "등급/학기",
+    "동일 교과 첫 기록부터 경과 학기",
+    "weighted_rank_v1",
+    "/lab/school-record",
+  ],
+  G6: [
+    "등급",
+    "동일 교과 세 학기 이상 범위",
+    "weighted_rank_v1",
+    "/lab/school-record",
+  ],
+  G7: [
+    "등급",
+    "한 등급 개선 가정의 가중 영향",
+    "weighted_rank_v1",
+    "/lab/school-record",
+  ],
+  G8: [
+    "등급",
+    "동일 학기와 범위의 실제 평균과 목표 차이",
+    "grade_goal_v1",
+    "/lab/school-record",
+  ],
+  M1: [
+    "등급",
+    "공식 첫 채점 동일 영역과 등급 기준",
+    "personal_learning_v2",
+    "/lab/csat-mock",
+  ],
+  M2: [
+    "점",
+    "동일 영역·학년·만점의 원점수 범위",
+    "personal_learning_v2",
+    "/lab/csat-mock",
+  ],
+  M3: [
+    "점",
+    "배점별 만점에서 획득 점수 제외",
+    "personal_learning_v2",
+    "/lab/csat-mock",
+  ],
+  M4: ["문항", "실제 미응답 수", "personal_learning_v2", "/lab/csat-mock"],
+  M5: ["점", "다섯 문항 구간별 손실", "personal_learning_v2", "/lab/csat-mock"],
+  M6: [
+    "%",
+    "비교 가능한 첫 응시 배점별 만점 대비 손실",
+    "repeated_loss_v1",
+    "/lab/csat-mock",
+  ],
+  M7: [
+    "문항",
+    "동일 시험지·채점 기준의 재풀이 회복",
+    "personal_learning_v2",
+    "/lab/csat-mock",
+  ],
+  M8: [
+    "문항",
+    "두 응시 사이 복습이 확인된 재오답",
+    "personal_learning_v2",
+    "/lab/csat-mock",
+  ],
+  M9: [
+    "문항",
+    "단원 태그 확인 전 보류",
+    "personal_learning_v2",
+    "/lab/csat-mock",
+  ],
+  E1: [
+    "단계",
+    "동일 문항과 평가 기준의 저장된 단계",
+    "essay_history_v1",
+    "/lab/essay/growth",
+  ],
+  E2: [
+    "단계",
+    "동일 문항과 평가 기준의 단계 차이",
+    "essay_history_v1",
+    "/lab/essay/growth",
+  ],
+  E3: [
+    "%",
+    "판단 가능한 개선 과제 중 해결",
+    "essay_history_v1",
+    "/lab/essay/growth",
+  ],
+  E4: ["개", "반복된 보완 판정", "essay_history_v1", "/lab/essay/growth"],
+  E5: [
+    "문항",
+    "대학별 완료 시험과 문항 중복 제거",
+    "essay_history_v1",
+    "/lab/essay/growth",
+  ],
+  S1: ["ms", "한국 시간 실제 활동 구간 합집합", "study_execution_v1", "/study"],
+  S2: ["일", "최근 28일 학습일", "study_execution_v1", "/study"],
+  S3: ["일", "오늘 또는 어제부터 최장 30일", "study_execution_v1", "/study"],
+  S4: [
+    "ms",
+    "미분류와 겹침을 구분한 과목별 활동",
+    "study_execution_v1",
+    "/study",
+  ],
+  S5: [
+    "%",
+    "계획이 있는 완료 세션의 실행 비율",
+    "study_execution_v1",
+    "/study",
+  ],
+  S6: ["%", "일별 또는 주별 목표 대비 활동", "study_execution_v1", "/study"],
+  X1: ["ms", "같은 과목명 최근 7일 활동", "personal_learning_v2", "/study"],
+  X2: ["문항", "조회한 복습 문항", "personal_learning_v2", "/wrong-notes"],
+  X3: [
+    "개",
+    "공식 조건이 확인된 관심 전형",
+    "personal_learning_v2",
+    "/lab/admissions",
+  ],
+  X4: ["등급", "개인 직접 비교 계약 없음", "personal_learning_v2", "/study"],
+} as const;
+export type Metric = keyof typeof definitions;
+export type Input = readonly [string, string | null];
+export function observe(
+  metric: Metric,
+  value: number | null,
+  period: string,
+  inputs: Input[],
+  opts: {
+    samples?: number;
+    partial?: boolean;
+    comparison?: boolean;
+    reason?: string;
+  } = {},
+) {
+  const [unit, basis, rule, action] = definitions[metric];
+  const samples = opts.samples ?? inputs.length;
+  if (
+    !period.trim() ||
+    !Number.isSafeInteger(samples) ||
+    samples < 0 ||
+    inputs.some(([id]) => !id.trim()) ||
+    (value !== null && !Number.isFinite(value))
+  )
+    throw Error("Invalid observation");
+  const blocked = metric === "M9" || metric === "X4";
+  const result =
+    blocked || !inputs.length || !samples || (opts.comparison && samples < 2)
+      ? null
+      : value;
+  const comparable = !!opts.comparison && result !== null;
+  return {
+    metric,
+    value: result,
+    unit,
+    period,
+    samples,
+    state: blocked
+      ? "withheld"
+      : result === null
+        ? "insufficient"
+        : opts.partial
+          ? "partial"
+          : "available",
+    basis,
+    sources: inputs.map((r) => r[0]),
+    revisions: inputs.map((r) => r[1]),
+    rule,
+    action: blocked ? null : action,
+    comparable,
+    reason: comparable
+      ? null
+      : blocked
+        ? basis
+        : (opts.reason ?? (result === null ? "기록 부족" : "조회 범위 집계")),
+  };
+}

@@ -1,3 +1,5 @@
+import { ExamPatterns } from "./repeated";
+import { personalQA } from "./personal";
 import { useRouter } from "next/navigation";
 import { useState, useCallback, type FormEvent } from "react";
 import {
@@ -418,6 +420,18 @@ function Records({
             ))}
           </div>
         )}
+        {personalQA && !home && (
+          <ExamPatterns
+            key={JSON.stringify([
+              api.owner,
+              id,
+              filter,
+              filtered.map((r) => r.attempt_id ?? r.id),
+            ])}
+            rows={filtered}
+            api={api}
+          />
+        )}
         {!groups.length && (
           <p className="empty">
             표시할 성적이 없어요. 시험을 채점하거나 점수를 입력해 보세요.
@@ -448,7 +462,9 @@ function Records({
                     </small>
                   </strong>
                   <div className="exam-values">
-                    <span>{r.raw_score ?? "—"} / {r.max_score}점</span>
+                    <span>
+                      {r.raw_score ?? "—"} / {r.max_score}점
+                    </span>
                     <b>{grade(r)}</b>
                   </div>
                   {id && (
@@ -463,7 +479,9 @@ function Records({
                           </a>
                           {wrongEnabled && (
                             <a
-                              href={base + "wrong-notes/?attempt=" + r.attempt_id}
+                              href={
+                                base + "wrong-notes/?attempt=" + r.attempt_id
+                              }
                             >
                               오답노트
                             </a>

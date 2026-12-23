@@ -1,0 +1,91 @@
+{
+  "courses": [
+    {
+      "id": "subject-0",
+      "revision": 1,
+      "context": {
+        "academic_year": 2025,
+        "entry_year": 2025,
+        "grade": 1,
+        "semester": 1,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "수학",
+        "subject_group": "수학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 4,
+        "rank_grade": 4
+      }
+    },
+    {
+      "id": "subject-1",
+      "revision": 1,
+      "context": {
+        "academic_year": 2025,
+        "entry_year": 2025,
+        "grade": 1,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "수학",
+        "subject_group": "수학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 4,
+        "rank_grade": 3
+      }
+    },
+    {
+      "id": "subject-2",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "수학",
+        "subject_group": "수학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 4,
+        "rank_grade": 2
+      }
+    },
+    {
+      "id": "subject-3",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "과학",
+        "subject_group": "과학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 2,
+        "rank_grade": 4
+      }
+    }
+  ],
+  "g4": "교과 간 최대 차이 2.00등급",
+  "g5": "첫 기록부터 3학기 동안 학기당 0.67등급 개선",
+  "g6": "성적 범위 2.00~4.00등급"
+}

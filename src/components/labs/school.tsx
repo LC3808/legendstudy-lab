@@ -1,3 +1,4 @@
+import { observe } from "@/lib/my/analysis-evidence";
 import { GradeExplorer, personalQA } from "./personal";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
@@ -32,7 +33,17 @@ type Draft = {
   revision: number;
   payload?: { version: number; context: Context; rows: Item[] };
 };
+type Term = {
+  average: number | null;
+  academic_year: number;
+  semester: number;
+  grade: number;
+  missing_count: number;
+};
 type Metric = {
+  latest_term?: Term;
+  prior_term?: Term;
+  change?: number | null;
   scheme: string;
   group: string;
   average: number | null;
@@ -108,7 +119,9 @@ export function School({ api, page, params }: View) {
               )}
               {personalQA && caps.grades && page === "metrics" && (
                 <Load read={courses}>
-                  {(rows) => <GradeExplorer courses={rows} />}
+                  {(rows) => (
+                    <GradeExplorer key={api.owner} api={api} courses={rows} />
+                  )}
                 </Load>
               )}
               {!page && (
@@ -157,6 +170,30 @@ function Metrics({ rows, home }: { rows: Metric[]; home: boolean }) {
       {["rank5", "rank9"].map((s) => {
         const group = rows.filter((r) => r.scheme === s),
           total = group.find((r) => r.group === "overall");
+        const prev = total?.prior_term,
+          last = total?.latest_term;
+        const termLabel = (t: Term) =>
+          t.academic_year + "년 " + t.semester + "학기";
+        const delta =
+          personalQA &&
+          typeof total?.change === "number" &&
+          prev &&
+          last &&
+          prev.average != null &&
+          last.average != null &&
+          prev.missing_count === 0 &&
+          last.missing_count === 0
+            ? observe(
+                "G2",
+                last.average - prev.average,
+                termLabel(prev) + " → " + termLabel(last),
+                [prev, last].map((t) => [
+                  [t.academic_year, t.grade, t.semester].join(":"),
+                  null,
+                ]),
+                { comparison: true },
+              )
+            : null;
         return !total ? null : (
           <section key={s}>
             <h3>
@@ -165,6 +202,12 @@ function Metrics({ rows, home }: { rows: Metric[]; home: boolean }) {
                 ? "산출 자료 부족"
                 : total.average + "등급"}
             </h3>
+            {delta?.value != null && (
+              <p>
+                {delta.period} · {Math.abs(delta.value).toFixed(2)}등급{" "}
+                {delta.value < 0 ? "개선" : delta.value > 0 ? "하락" : "변화"}
+              </p>
+            )}
             {!home &&
               ["term:", "subject:"].map((prefix) => (
                 <section key={prefix}>
