@@ -54,7 +54,7 @@ function Grades() {
       ))}
       {data.some((r) => r.average != null) ? (
         <a className="button button--outline" href="/score-analysis/metrics/">
-          교과별 강약점과 가정 평균 확인
+          교과별 강점과 약점, 예상 평균 확인
         </a>
       ) : (
         <a className="button button--outline" href="/score-analysis/grades/">
@@ -89,7 +89,7 @@ function RecentExam() {
               encodeURIComponent(row.attempt_id)
             }
           >
-            문항별 결과와 손실 확인
+            문항별 결과와 감점 확인
           </a>
         </>
       ) : (

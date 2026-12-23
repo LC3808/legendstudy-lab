@@ -1,0 +1,60 @@
+.student-lab .exam-review button {
+  min-width: 48px;
+  min-height: 48px;
+  white-space: normal;
+}
+.student-lab .exam-total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  font-size: 1.45rem;
+  color: #254eb0;
+}
+.student-lab .exam-total b + b {
+  color: #a53c21;
+}
+.student-lab .exam-review .analysis-grid .analysis-meter i {
+  background: #b54324;
+}
+.student-lab .exam-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(48px, 3.25rem), 1fr));
+  gap: 6px;
+}
+.student-lab .exam-map button {
+  padding: 6px 2px;
+  font-variant-numeric: tabular-nums;
+}
+.student-lab .exam-map button[data-result="hit"] {
+  color: #2148a0;
+  background: #edf4ff;
+}
+.student-lab .exam-review table {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  table-layout: fixed;
+}
+.student-lab .exam-review :is(td, th) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 4px;
+}
+.student-lab .exam-review table button {
+  padding: 4px;
+}
+.student-lab .exam-patterns :is(button, summary, a) {
+  min-height: 48px;
+  white-space: normal;
+}
+.student-lab .exam-patterns summary {
+  padding-block: 12px;
+}
+.student-lab .exam-patterns a {
+  display: inline-flex;
+  align-items: center;
+}
+.student-lab .exam-patterns meter {
+  width: 100%;
+  height: 18px;
+}

@@ -29,7 +29,7 @@ export function ReviewProgress({ reviews }: { reviews?: Reviews }) {
     reviewProgress(reviews);
   return (
     <section>
-      <h3>이전 개선 과제</h3>
+      <h3>보완 사항 개선율</h3>
       {judged ? (
         <>
           <strong>
@@ -47,18 +47,19 @@ export function ReviewProgress({ reviews }: { reviews?: Reviews }) {
           </strong>
           <progress
             style={{ display: "block", width: "100%", accentColor: "#2563eb" }}
-            aria-label="판단 가능한 개선 과제 중 해결"
+            aria-label="판단 가능한 보완 사항 중 해결"
             max={judged}
             value={resolved}
           />
         </>
       ) : (
-        <p>해결 여부를 판단할 수 있는 과제가 없어요.</p>
+        <p>해결 여부를 판단할 수 있는 보완 사항이 없어요.</p>
       )}
       <p>
-        일부 개선 {improved}개 · 미해결 {unchanged}개 · 다시 나타남 {recurred}개
+        일부 개선 {improved}개 · 미해결 {unchanged + recurred}개 (그중 다시
+        나타난 보완점 {recurred}개)
       </p>
-      <p>판단 불가 {unknown}개는 해결률 계산에서 제외했어요.</p>
+      <p>판단 불가 {unknown}개는 개선율 계산에서 제외했어요.</p>
     </section>
   );
 }

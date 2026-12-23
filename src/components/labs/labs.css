@@ -309,3 +309,25 @@
 @media (prefers-reduced-motion: no-preference) {
   .student-lab .analysis-meter i { transition: width 180ms ease; }
 }
+
+.student-lab .grade-pair {display:grid; gap:1rem; margin:1.1rem 0; align-items:start; grid-template-columns:minmax(0,1fr)}
+.student-lab .grade-pair > * {min-width:0}
+.student-lab .grade-track {display:block; position:relative; width:100%; height:10px; border-radius:9px; margin:8px 0 14px; background:#dae5f4}
+.student-lab .grade-track i {display:block; height:100%; background:#2457ca; border-radius:inherit}
+.student-lab .grade-track b {position:absolute; top:-3px; width:2px; height:16px; background:#1d273c; outline:1px solid white}
+.student-lab .grade-pair button[aria-pressed=true] {background:#eaf2ff;color:#19479e}
+.student-lab .grade-goal {background:#f4f8ff; padding:1rem; border:1px solid #d6e4fb; border-radius:16px; overflow-wrap:anywhere}
+.student-lab .grade-goal legend {font-weight:700}
+.student-lab .grade-scale div:nth-child(2) i {background:#067866}
+.student-lab .grade-scale div:nth-child(3) i {background:#7945b8}
+.student-lab .grade-course {display:flex; gap:.4rem; align-items:center; flex-wrap:wrap; padding:.5rem 0; border-bottom:1px solid #dbe3ee}
+.student-lab .grade-course div {flex:1 1 8rem;min-width:0}
+.student-lab .grade-scroll {overflow-x:auto}
+.student-lab .grade-plot {display:flex; position:relative}
+.student-lab .grade-plot svg {position:absolute; width:100%; height:140px}
+.student-lab .grade-plot button[aria-pressed] {position:relative; flex:1 1 0; padding:140px 2px 6px; background:transparent; color:#355071; border:1px solid transparent}
+.student-lab .grade-plot button[aria-pressed=true] {color:#144fa8; border-color:#285ece}
+.student-lab .grade-plot i {position:absolute; left:50%; transform:translate(-50%,-50%); width:14px; height:14px; background:#fff; border:3px solid #285ece; border-radius:50%}
+.student-lab .grade-plot button[aria-pressed=true] i {background:#285ece}
+@media(min-width:850px){.student-lab .grade-pair {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){.student-lab .grade-track i{transition:width .2s ease}}

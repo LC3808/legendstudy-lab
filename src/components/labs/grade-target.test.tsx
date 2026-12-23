@@ -1,3 +1,4 @@
+import mobile from "./grade_mobile_v1.json";
 import fixture from "./grade_trend_v1.json";
 import { GradeExplorer } from "./personal";
 // @vitest-environment jsdom
@@ -37,7 +38,7 @@ it("saves, updates and deletes only the scoped target", async () => {
   expect(
     screen.getByText("실제 2.80 · 0.40등급 개선 필요"),
   ).toBeInTheDocument();
-  expect(screen.getByText("가정 2.40 · 목표와 같아요")).toBeInTheDocument();
+  expect(screen.getByText("예상 2.40 · 목표와 같아요")).toBeInTheDocument();
   fireEvent.click(screen.getByText("목표 저장"));
   await screen.findByText("저장된 목표 2.40등급");
   fireEvent.change(input, { target: { value: "2.30" } });
@@ -97,7 +98,50 @@ it("retains elapsed semesters and suppresses incomplete subject histories", () =
 });
 
 it("matches the shared G4 G5 G6 skipped-semester fixture", () => {
-  render(<GradeExplorer courses={fixture.courses} />);
+  const { container } = render(<GradeExplorer courses={fixture.courses} />);
+  expect(container.querySelectorAll("line[stroke-width]")).toHaveLength(1);
+  expect(screen.queryByText("다시 불러오기")).not.toBeInTheDocument();
   for (const expected of [fixture.g4, fixture.g5, fixture.g6])
     expect(screen.getByText(expected)).toBeInTheDocument();
+});
+
+it("compares 12 subjects without saving drafts or changing earlier semesters", () => {
+  render(<GradeExplorer courses={mobile.courses} />);
+  expect(screen.getAllByRole("combobox", { name: /예상 등급/ })).toHaveLength(
+    12,
+  );
+  expect(screen.getByText("예상 평균 2.58등급")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("목표 평균등급"), {
+    target: { value: "2,25" },
+  });
+  expect(screen.getByText("목표 평균 2.25등급")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("수학 예상 등급"), {
+    target: { value: "1" },
+  });
+  expect(screen.getByText("예상 평균 2.45등급")).toBeInTheDocument();
+  expect(screen.getByText("실제 평균 2.58등급")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("시뮬레이션 초기화"));
+  expect(screen.getByText("예상 평균 2.58등급")).toBeInTheDocument();
+  expect(screen.queryByText("목표 저장")).not.toBeInTheDocument();
+});
+it("offers recovery only after a failed write and never sends a forecast", async () => {
+  const rpc = vi
+    .fn()
+    .mockResolvedValueOnce({ revision: 0 })
+    .mockRejectedValueOnce(new Error("conflict"))
+    .mockResolvedValueOnce({ revision: 0 });
+  const api = { owner: "owner", rpc } as unknown as API;
+  render(<GradeTarget api={api} scope={scope} actual={2.8} forecast={2.4} />);
+  await screen.findByText("저장된 목표 없음");
+  expect(screen.queryByText("다시 불러오기")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("목표 평균등급"), {
+    target: { value: "2,25" },
+  });
+  fireEvent.click(screen.getByText("목표 저장"));
+  const retry = await screen.findByText("다시 불러오기");
+  expect(screen.getByText("목표 저장")).toBeDisabled();
+  expect(rpc.mock.calls[1][1]).not.toHaveProperty("forecast");
+  fireEvent.click(retry);
+  await screen.findByText("저장된 목표 없음");
+  expect(screen.queryByText("다시 불러오기")).not.toBeInTheDocument();
 });

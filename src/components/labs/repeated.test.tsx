@@ -40,7 +40,7 @@ it("M7 M8 same answer key and final review event only", () => {
     missed.filter((q) => q.is_correct).map((q) => q.question_number),
   ).toEqual(fixture.recovered);
   expect(afterReview(first.row, last.row, missed, fixture.events)).toEqual([
-    "3번 · 2026-04-01 복습 → 재오답",
+    "3번 · 2026-04-01 11:00:00 복습 → 다시 틀린 문제",
   ]);
   expect(
     afterReview(first.row, last.row, missed, [
@@ -58,11 +58,12 @@ it("loads only first attempts on demand and links to the original result", async
   const api = { owner: "owner", rpc, check: async () => {} } as unknown as API;
   render(<ExamPatterns api={api} rows={exams.map((x) => x.row)} />);
   expect(rpc).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("원점수 변화와 반복 손실"));
+  fireEvent.click(screen.getByText("원점수 범위와 배점별 취약점 분석"));
   fireEvent.click(screen.getByText(/3개 시험/));
   fireEvent.click(await screen.findByText(/2.5점 문항/));
   expect(rpc).toHaveBeenCalledTimes(3);
-  expect(screen.getAllByText(/시험 중 2개에서 손실/)).toHaveLength(1);
+  expect(screen.getAllByText(/수치만 비교해요/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/시험 중 2개에서 감점/)).toHaveLength(1);
   expect(
     screen
       .getAllByText(/고2 모의고사 a/)
@@ -70,4 +71,18 @@ it("loads only first attempts on demand and links to the original result", async
         (e) => e.getAttribute("href") === "/exam-analysis/results/?attempt=id0",
       ),
   ).toBe(true);
+});
+
+it("shows regained points separately from wrong and unanswered retries", async () => {
+  const rpc = vi.fn(
+    async (_: string, args: { p_attempt_id: string }) =>
+      exams.find((e) => e.row.attempt_id === args.p_attempt_id)!.detail,
+  );
+  const api = { owner: "owner", rpc, check: async () => {} } as unknown as API;
+  render(<ExamPatterns api={api} rows={exams.map((x) => x.row)} />);
+  fireEvent.click(screen.getByText("원점수 범위와 배점별 취약점 분석"));
+  fireEvent.click(screen.getByText(/2회차 비교/));
+  expect(await screen.findByText(/다시 맞힌 문항 1개 · 2번/)).toBeVisible();
+  expect(screen.getByText(/다시 틀린 문항 1개 · 3번/)).toBeVisible();
+  expect(screen.getByText(/1문항에서 2.5점을 얻었어요/)).toBeVisible();
 });

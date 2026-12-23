@@ -9,7 +9,7 @@ export function GoalComparison({ goals }: { goals: Goal[] }) {
   if (!goals.length) return null;
   return (
     <section>
-      <h2>목표별 준비 항목</h2>
+      <h2>나의 입시 준비 현황</h2>
       <fieldset>
         <legend>나란히 확인할 목표를 두 개까지 선택하세요.</legend>
         {goals.map((g) => (

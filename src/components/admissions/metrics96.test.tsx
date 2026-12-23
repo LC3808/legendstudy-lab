@@ -36,6 +36,23 @@ if (process.env.TRACK_C_LONG) {
     );
     view.unmount();
   });
+  if (process.env.TRACK_C_REGULAR)
+    it("adds single-year regular results without extending annual series", () => {
+      const joined = JSON.parse(
+        readFileSync(process.env.TRACK_C_REGULAR!, "utf8"),
+      ) as DTO[];
+      expect(joined).toHaveLength(53);
+      expect(joined.flatMap(publicHistory)).toHaveLength(208);
+      const data = joined[0];
+      render(<PublishedOutcomes data={data} />);
+      fireEvent.click(screen.getByText("공식 지표 그래프"));
+      fireEvent.change(screen.getByLabelText("학년도 · 모집단위 · 전형"), {
+        target: { value: String(data.routes.length - 1) },
+      });
+      expect(
+        screen.getByText(/국어백분위평균 /, { selector: "summary" }),
+      ).toBeTruthy();
+    });
   it("opens selectable evidence for reported shares only", () => {
     const dto = read("pending_history").find(
       (x) =>

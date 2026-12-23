@@ -1,0 +1,298 @@
+{
+  "courses": [
+    {
+      "id": "subject-0",
+      "revision": 1,
+      "context": {
+        "academic_year": 2025,
+        "entry_year": 2025,
+        "grade": 1,
+        "semester": 1,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "수학",
+        "subject_group": "수학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 4,
+        "rank_grade": 4
+      }
+    },
+    {
+      "id": "subject-1",
+      "revision": 1,
+      "context": {
+        "academic_year": 2025,
+        "entry_year": 2025,
+        "grade": 1,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "수학",
+        "subject_group": "수학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 4,
+        "rank_grade": 3
+      }
+    },
+    {
+      "id": "subject-2",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "수학",
+        "subject_group": "수학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 4,
+        "rank_grade": 2
+      }
+    },
+    {
+      "id": "subject-3",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "과학",
+        "subject_group": "과학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 2,
+        "rank_grade": 4
+      }
+    },
+    {
+      "id": "subject-4",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "문학",
+        "subject_group": "국어",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 4,
+        "rank_grade": 2
+      }
+    },
+    {
+      "id": "subject-5",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "언어와 매체",
+        "subject_group": "국어",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 2,
+        "rank_grade": 3
+      }
+    },
+    {
+      "id": "subject-6",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "영어 독해와 작문",
+        "subject_group": "영어",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 3,
+        "rank_grade": 2
+      }
+    },
+    {
+      "id": "subject-7",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "세계사",
+        "subject_group": "사회",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 2,
+        "rank_grade": 4
+      }
+    },
+    {
+      "id": "subject-8",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "생활과 윤리",
+        "subject_group": "사회",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 2,
+        "rank_grade": 1
+      }
+    },
+    {
+      "id": "subject-9",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "물리학",
+        "subject_group": "과학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 3,
+        "rank_grade": 3
+      }
+    },
+    {
+      "id": "subject-10",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "미적분",
+        "subject_group": "수학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 4,
+        "rank_grade": 2
+      }
+    },
+    {
+      "id": "subject-11",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "생명과학",
+        "subject_group": "과학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 3,
+        "rank_grade": 4
+      }
+    },
+    {
+      "id": "subject-12",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "융합과학 탐구와 지속가능한 미래",
+        "subject_group": "과학",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 2,
+        "rank_grade": 3
+      }
+    },
+    {
+      "id": "subject-13",
+      "revision": 1,
+      "context": {
+        "academic_year": 2026,
+        "entry_year": 2025,
+        "grade": 2,
+        "semester": 2,
+        "curriculum": "2022",
+        "school_office": "SYNTHETIC",
+        "school_code": "01"
+      },
+      "values": {
+        "subject_name": "중국어",
+        "subject_group": "제2외국어",
+        "scheme": "rank5",
+        "category": "general",
+        "credits": 2,
+        "rank_grade": 2
+      }
+    }
+  ]
+}

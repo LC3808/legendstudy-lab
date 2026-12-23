@@ -20,6 +20,7 @@ const note = {
   score_deleted: false,
 };
 const exam = {
+  exam_id: "exam a",
   attempt_id: "a",
   exam_title: "합성",
   exam_date: "2026-12-02",
@@ -39,7 +40,10 @@ const data = {
     { ...note, subject: "영어", hidden: true },
     { ...note, score_deleted: true },
   ],
-  exams: [exam, { ...exam, subject_label: "영어", attempt_id: "b" }],
+  exams: [
+    exam,
+    { ...exam, subject_label: "영어", attempt_id: "b", exam_id: "exam b" },
+  ],
   partial: false,
 };
 const time = { 수학: 1620000, 미분류: 600000, "과목 겹침": 180000 };
@@ -66,7 +70,13 @@ it("switching subjects changes score, activity, review state and exam link", () 
   expect(screen.getByText(/0\/100점/).getAttribute("href")).toContain(
     "attempt=a",
   );
+  expect(screen.getByText(/최근 시험 다시 풀기/).getAttribute("href")).toBe(
+    "/exam-analysis/scoring/?exam=exam%20a",
+  );
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "영어" } });
+  expect(screen.getByText(/최근 시험 다시 풀기/).getAttribute("href")).toBe(
+    "/exam-analysis/scoring/?exam=exam%20b",
+  );
   expect(screen.getByText(/공부 기록 없음/)).toBeTruthy();
   expect(screen.queryByText(/누적 내신/)).toBeNull();
   expect(screen.getByText(/0\/100점/).getAttribute("href")).toContain(

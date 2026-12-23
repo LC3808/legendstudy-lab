@@ -29,12 +29,12 @@ const courses = ["수학", "영어", "과학"].map((id, i) => ({
 }));
 it("supports a reversible what-if without modifying the saved courses", () => {
   render(<GradeExplorer courses={courses} />);
-  fireEvent.change(screen.getByLabelText("수학 가정"), {
+  fireEvent.change(screen.getByLabelText("수학 예상 등급"), {
     target: { value: "2" },
   });
-  expect(screen.getByText("실제 2.80 → 가정 2.40등급")).toBeInTheDocument();
-  fireEvent.click(screen.getByText("가정 초기화"));
-  expect(screen.getByText("실제 2.80 → 가정 2.80등급")).toBeInTheDocument();
+  expect(screen.getByText("예상 평균 2.40등급")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("시뮬레이션 초기화"));
+  expect(screen.getByText("예상 평균 2.80등급")).toBeInTheDocument();
   expect(courses[0].values.rank_grade).toBe(3);
 });
 it("excludes replaced and not-completed courses", () => {
@@ -77,8 +77,13 @@ it("reconciles awarded, incorrect and unanswered including all-credit", () => {
 it("selects the real unanswered loss only", () => {
   const select = vi.fn();
   render(<LossExplorer attempt={attempt} select={select} />);
-  fireEvent.click(screen.getByText("미응답 손실 4점"));
-  expect(select).toHaveBeenCalledWith([attempt.answers[2]], "미응답 손실");
+  expect(
+    screen.getByText(
+      /미응답 2문항 중 1문항 감점 · 전원 정답 1문항은 득점에 포함/,
+    ),
+  ).toBeVisible();
+  fireEvent.click(screen.getByText("미응답 감점 4점"));
+  expect(select).toHaveBeenCalledWith([attempt.answers[2]], "미응답 감점");
   fireEvent.click(screen.getByText("구간별"));
   expect(screen.getByText(/1~3번/)).toBeInTheDocument();
 });
@@ -92,7 +97,7 @@ it("uses the same KST day in the study chart and table", async () => {
   render(<StudyBars days={days} interactive />);
   fireEvent.click(screen.getByLabelText("2026-12-18 학습시간"));
   expect(
-    screen.getByText("2026-12-18 · 1분 · 최근 7일 중 6일 학습"),
+    screen.getByText("2026-12-18 · 1분 · 최근 7일 중 공부한 날 6일"),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByText("표 보기"));
   expect(screen.getByRole("table")).toBeVisible();
@@ -115,4 +120,48 @@ it("splits question six into a second five-question window", () => {
   expect(screen.getByText(/1~5번/)).toBeVisible();
   fireEvent.click(screen.getByText(/6~6번/));
   expect(select).toHaveBeenLastCalledWith([row.answers[5]], "6~6번");
+});
+
+it.each([20, 30, 45])(
+  "opens the selected answer in both views at %i questions",
+  (count) => {
+    const answers = Array.from({ length: count }, (_, i) => ({
+      ...attempt.answers[i % 3],
+      question_number: i + 1,
+    }));
+    const row = {
+      ...attempt,
+      answers,
+      max_score: answers.reduce((s, a) => s + a.points_snapshot, 0),
+      raw_score: answers.reduce((s, a) => s + a.awarded_points, 0),
+    };
+    const select = vi.fn();
+    render(<LossExplorer attempt={row} select={select} />);
+    fireEvent.click(screen.getByLabelText(new RegExp("^" + count + "번 ")));
+    expect(select).toHaveBeenLastCalledWith([answers[count - 1]], count + "번");
+    fireEvent.click(screen.getByText("표 보기"));
+    expect(screen.getAllByRole("row")).toHaveLength(count + 1);
+    fireEvent.click(screen.getByText(count + "번"));
+    expect(select).toHaveBeenCalledTimes(2);
+  },
+);
+it("uses integer thousandths even for decimal scores", () => {
+  const row = {
+    ...attempt,
+    max_score: 0.6,
+    raw_score: 0.1,
+    answers: attempt.answers.map((q, i) => ({
+      ...q,
+      points_snapshot: (i + 1) / 10,
+      awarded_points: i === 0 ? 0.1 : 0,
+    })),
+  };
+  expect(scoreLoss(row)).toEqual({
+    earned: 0.1,
+    wrong: 0.2,
+    blank: 0.3,
+    max: 0.6,
+  });
+  render(<LossExplorer attempt={row} select={vi.fn()} />);
+  expect(screen.getByText(/0.6점 만점 · 감점률 83.3%/)).toBeVisible();
 });

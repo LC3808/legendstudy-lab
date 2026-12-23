@@ -276,6 +276,7 @@ export function SubjectView({
         <p>과목명이 있는 기록을 등록해 주세요.</p>
       ) : (
         <>
+          <h3>나의 학습 분석</h3>
           <label>
             과목{" "}
             <select
@@ -318,6 +319,17 @@ export function SubjectView({
                 </a>
               </p>
             ))}
+            {entry.exams[0]?.exam_id && (
+              <a
+                className="button button--outline"
+                href={
+                  "/exam-analysis/scoring/?exam=" +
+                  encodeURIComponent(entry.exams[0].exam_id)
+                }
+              >
+                최근 시험 다시 풀기 · 과목 선택
+              </a>
+            )}
             {gradeChanges(entry.exams, now)
               .slice(0, 2)
               .map((c) => (
@@ -354,23 +366,27 @@ export function SubjectView({
           )}
           <ExamPatterns key={entry.name} api={api} rows={entry.exams} />
           <p>
-            같은 과목명의 기록만 모았어요. 공부 시간은 최근 7일, 자동채점은
-            조회한 기록 중 최근 두 건입니다. 복습 완료와 재풀이 정답은 구분해요.
+            같은 과목명의 기록만 모았어요. 공부시간은 최근 7일, 자동채점은
+            조회한 기록 중 최근 두 건입니다. 복습 완료와 다시 풀어서 맞힌 문제는
+            구분해요.
           </p>
         </>
       )}
-      <p>
-        <a href="/score-analysis/metrics/">내신 분석</a> ·{" "}
-        <a href="/exam-analysis/records/">수능 기록</a> ·{" "}
-        <a href="/account/essay/">논술 성장과 과제</a> ·{" "}
-        <a href="/admissions/">목표 대학 준비와 일정</a>
-        {wrongEnabled && (
-          <>
-            {" "}
-            · <a href="/exam-analysis/wrong-notes/">오답노트</a>
-          </>
-        )}
-      </p>
+      <details>
+        <summary>관련 LAB과 오답노트</summary>
+        <p>
+          <a href="/score-analysis/metrics/">내신 분석</a> ·{" "}
+          <a href="/exam-analysis/records/">수능 기록</a> ·{" "}
+          <a href="/account/essay/">논술 성장과 보완 사항</a> ·{" "}
+          <a href="/admissions/">목표 대학 준비와 일정</a>
+          {wrongEnabled && (
+            <>
+              {" "}
+              · <a href="/exam-analysis/wrong-notes/">오답노트</a>
+            </>
+          )}
+        </p>
+      </details>
     </>
   );
 }

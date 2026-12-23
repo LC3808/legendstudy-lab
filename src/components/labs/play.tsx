@@ -31,6 +31,7 @@ export type Answer = {
 export type Attempt = {
   id: string;
   user_id: string;
+  answer_key_version_id?: string;
   raw_score: number;
   max_score: number;
   answers: Answer[];
@@ -370,6 +371,11 @@ export function Results({ api, params }: View) {
   }, [id, api]);
   const state = (a: Answer) =>
     a.is_correct ? "정답" : a.submitted_answer == null ? "미응답" : "오답";
+  const matches = (a: Answer, label: string) =>
+    label === "전체" ||
+    (personalQA && label === "미응답"
+      ? a.submitted_answer === null
+      : state(a) === label);
   return (
     <Load read={read}>
       {({ r, row }) => (
@@ -419,7 +425,8 @@ export function Results({ api, params }: View) {
                   label === "전체" ? null : rows.map((a) => a.question_number),
                 );
                 change(label);
-                document.getElementById("selected-answers")?.focus();
+                if (label !== "전체")
+                  document.getElementById("selected-answers")?.focus();
               }}
             />
           )}
@@ -438,19 +445,18 @@ export function Results({ api, params }: View) {
                     change(k);
                   }}
                 >
-                  {k}{" "}
-                  {
-                    r.answers.filter((a) => k === "전체" || state(a) === k)
-                      .length
-                  }
+                  {k} {r.answers.filter((a) => matches(a, k)).length}
                 </button>
               ))}
             </div>
+            {personalQA && selected?.length === 0 && (
+              <p>해당하는 문항이 없어요.</p>
+            )}
             {r.answers
               .filter((a) =>
                 selected
                   ? selected.includes(a.question_number)
-                  : filter === "전체" || state(a) === filter,
+                  : matches(a, filter),
               )
               .map((a) => (
                 <div className="row" key={a.question_number}>
@@ -463,6 +469,27 @@ export function Results({ api, params }: View) {
                     : (a.accepted_answers_snapshot?.join(", ") ??
                       a.correct_answer_snapshot)}
                   <b>{state(a)}</b>
+                  {personalQA &&
+                    selected?.length === 1 &&
+                    wrongEnabled &&
+                    !a.is_correct && (
+                      <a
+                        className="action"
+                        href={
+                          root +
+                          "wrong-notes/?attempt=" +
+                          encodeURIComponent(id!) +
+                          (r.answer_key_version_id
+                            ? "&key=" +
+                              encodeURIComponent(r.answer_key_version_id) +
+                              "&number=" +
+                              a.question_number
+                            : "")
+                        }
+                      >
+                        오답노트에서 복습하기
+                      </a>
+                    )}
                 </div>
               ))}
           </article>

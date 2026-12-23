@@ -18,7 +18,7 @@ export function WritingGuideCard({report}: {report: Report}) {
     <h3>높은 평가를 위한 작성 가이드</h3>
     <p className="writing-guide__intro">이 문항에서 우선 보완할 내용을 확인하고, 다시 작성할 때 아래 질문을 점검해 보세요.</p>
     {priorities.length > 0 && <div className="writing-guide__section">
-      <h4><span aria-hidden="true">01</span> 우선 개선 과제</h4>
+      <h4><span aria-hidden="true">01</span> 먼저 보완할 점</h4>
       <ol className="writing-guide__priorities" role="list">
         {priorities.map((item, index) => <li key={index}>
           <span className="writing-guide__number" aria-hidden="true">{index + 1}</span>

@@ -29,7 +29,7 @@ export function RoundEvidence({ points }: { points: GrowthPoint[] }) {
   if (!levels.length && !repeated.length) return null;
   return (
     <details>
-      <summary>최근 평가 요소와 단계 변화</summary>
+      <summary>평가 요소별 성취도와 단계 변화</summary>
       {levels.map((c) => {
         const level = observe(
           "E1",
@@ -58,8 +58,8 @@ export function RoundEvidence({ points }: { points: GrowthPoint[] }) {
       })}
       {repeated.length > 0 && (
         <p>
-          동일 기준 {count.samples}개 중 반복 보완 {count.value}개 ·{" "}
-          {repeated.map((c) => c.name).join(", ")}
+          최근 두 회차 · 평가 요소 {count.samples}개 중 반복되는 보완점{" "}
+          {count.value}개 · {repeated.map((c) => c.name).join(", ")}
         </p>
       )}
     </details>

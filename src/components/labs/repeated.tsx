@@ -185,8 +185,12 @@ export function bands(exams: Exam[]) {
     }),
   );
 }
-const when = (r: RecordInfo) =>
-  new Date(Date.parse(r.submitted_at) + 32400000).toISOString().slice(0, 10);
+const kst = (date: string) =>
+  new Date(Date.parse(date) + 32400000)
+    .toISOString()
+    .slice(0, 19)
+    .replace("T", " ");
+const when = (r: RecordInfo) => kst(r.submitted_at).slice(0, 10);
 function byAttempt(r: RecordInfo, wrong = false) {
   return (
     "/exam-analysis/" +
@@ -201,35 +205,30 @@ function BandList({ data }: { data: ReturnType<typeof bands> }) {
       {data.map((x) => (
         <details key={x.version + ":" + x.points}>
           <summary>
-            {x.points}점 문항 · 손실률 {x.evidence.value!.toFixed(1)}%
+            {x.points}점 문항 · 감점률 {x.evidence.value!.toFixed(1)}%
           </summary>
           <p>
-            손실 {x.loss / 1000} / {x.total / 1000}점 · {x.count}문항 ·{" "}
-            {x.series.length}개 시험 중 {x.missedCount}개에서 손실
+            감점 {x.loss / 1000} / {x.total / 1000}점 · {x.count}문항 ·{" "}
+            {x.series.length}개 시험 중 {x.missedCount}개에서 감점
           </p>
           <p>
             {when(x.series[0].row)} ~ {when(x.series[x.series.length - 1].row)}{" "}
-            · 제출일순 · {x.version}
+            · 제출일순
           </p>
-          <details>
-            <summary>손실률 계산 근거</summary>
-            <p>배점별 손실점수 합 ÷ 해당 배점 전체 만점 × 100 · M6 v1</p>
-            {x.series.map((v) => (
-              <p key={v.row.attempt_id}>
-                응시 {v.row.attempt_id} · 답안 키 {v.row.answer_key_version_id}
-              </p>
-            ))}
-          </details>
+          {(x.series.length < 3 || x.count < 10) && (
+            <p>시험 3회, 같은 배점 10문항이 모이기 전에는 수치만 비교해요.</p>
+          )}
+          <p>감점률 = 감점 ÷ 해당 배점의 총점 × 100</p>
           {x.series.map((v) => (
             <div key={v.row.attempt_id}>
               <a href={byAttempt(v.row)}>
                 {when(v.row)} · {v.row.exam_title}
               </a>
               <div>
-                손실 {v.loss / 1000} / {v.total / 1000}점 ·{" "}
+                감점 {v.loss / 1000} / {v.total / 1000}점 ·{" "}
                 {v.percent.toFixed(1)}%
               </div>
-              <meter aria-label="손실률" min={0} max={100} value={v.percent} />
+              <meter aria-label="감점률" min={0} max={100} value={v.percent} />
               {v.missed.length > 0 && (
                 <p>
                   오답·미응답 {v.missed.join(", ")}번{" "}
@@ -310,13 +309,13 @@ export function afterReview(
       ? [
           q.question_number +
             "번 · " +
-            last.recorded_at.slice(0, 10) +
+            kst(last.recorded_at) +
             " 복습 → " +
             (q.is_correct
-              ? "회복"
+              ? "다시 맞힌 문제"
               : q.submitted_answer == null
                 ? "미응답"
-                : "재오답"),
+                : "다시 틀린 문제"),
         ]
       : [];
   });
@@ -400,7 +399,7 @@ async function steps(api: API, a: Exam, b: Exam, missed: Answer[]) {
     ...lines,
     "복습 " +
       missedAgain.samples +
-      "문항 중 재오답 " +
+      "문항 중 다시 틀린 문제 " +
       missedAgain.value +
       "개 · 미응답 " +
       reviewed.filter((q) => q.submitted_answer == null && !q.is_correct)
@@ -422,7 +421,7 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
         r.max_score,
         !!r.attempt_id,
       ]),
-  ).filter((xs) => xs.length >= 2);
+  );
   const scopes = cohorts(rows);
   const pairs = rows.flatMap((b) =>
     rows.filter((a) => prior(a, b)).map((a) => ({ a, b })),
@@ -442,13 +441,14 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
   }
   if (!ranges.length && !scopes.length && !pairs.length) return null;
   return (
-    <details>
-      <summary>원점수 변화와 반복 손실</summary>
+    <details className="exam-patterns">
+      <summary>원점수 범위와 배점별 취약점 분석</summary>
+      <p>조회한 시험의 최저점과 최고점이에요. 시험마다 난이도가 달라요.</p>
       {ranges.map((xs) => {
         const raw = xs.map((x) => x.raw_score!);
         const spread = observe(
           "M2",
-          Math.max(...raw) - Math.min(...raw),
+          raw.length < 2 ? null : Math.max(...raw) - Math.min(...raw),
           "조회한 응시",
           xs.map((x) => [
             x.attempt_id ?? x.id,
@@ -461,8 +461,14 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
             {xs[0].subject_label} ·{" "}
             {xs[0].attempt_id ? "자동채점" : "직접 입력"} · 고
             {xs[0].grade_level} · 만점 {xs[0].max_score}점 · {xs.length}회 ·{" "}
-            {Math.min(...raw)}~{Math.max(...raw)}점 · 최대 차이{" "}
-            {Number(spread.value!.toFixed(3))}점
+            {spread.value == null ? (
+              "변화 비교 대기"
+            ) : (
+              <>
+                {Math.min(...raw)}~{Math.max(...raw)}점 · 최대 차이{" "}
+                {Number(spread.value.toFixed(3))}점
+              </>
+            )}
           </p>
         );
       })}
@@ -483,7 +489,10 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
           }
         >
           {xs[0].subject_label} · 고{xs[0].grade_level} · {xs[0].academic_year}
-          학년도 · {xs[0].paper_variant} · {xs.length}개 시험
+          학년도 ·{" "}
+          {xs[0].paper_variant === "common"
+            ? "공통"
+            : xs[0].paper_variant} · {xs.length}개 시험
         </button>
       ))}
       {pairs.map(({ a, b }) => (
@@ -497,6 +506,12 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
               const missed = recovery(first, next);
               if (!missed) return <p>채점 기준이 달라 비교할 수 없어요.</p>;
               const gained = missed.filter((q) => q.is_correct);
+              const repeated = missed.filter(
+                (q) => !q.is_correct && q.submitted_answer != null,
+              );
+              const blank = missed.filter(
+                (q) => !q.is_correct && q.submitted_answer == null,
+              );
               const attempts = [a, b].map(
                 (x) =>
                   [x.attempt_id!, String(x.revision ?? "") || null] as const,
@@ -510,22 +525,47 @@ export function ExamPatterns({ rows, api }: { rows: RecordInfo[]; api: API }) {
               );
               return (
                 <section>
+                  <h3>
+                    다시 풀기 결과 · {first.detail.raw_score}점 →{" "}
+                    {next.detail.raw_score}점
+                  </h3>
                   <p>
-                    회복 {recovered.value}개 ·{" "}
+                    이전 오답·미응답 {missed.length}문항 중 {recovered.value}
+                    문항에서{" "}
                     {gained.reduce((s, q) => s + units(q.points_snapshot), 0) /
                       1000}
-                    점 · 미해결 {missed.length - gained.length}개
+                    점을 얻었어요.
                   </p>
-                  {gained.length > 0 && (
-                    <p>
-                      회복 문항{" "}
-                      {gained.map((q) => q.question_number).join(", ")}번
+                  {(
+                    [
+                      ["다시 맞힌 문항", gained],
+                      ["다시 틀린 문항", repeated],
+                      ["미응답", blank],
+                    ] as const
+                  ).map(([label, group]) => (
+                    <p key={label}>
+                      {label} {group.length}개
+                      {group.length > 0 &&
+                        " · " +
+                          group.map((q) => q.question_number).join(", ") +
+                          "번"}
                     </p>
-                  )}
-                  {timeline.map((t) => (
-                    <p key={t}>{t}</p>
                   ))}
-                  <a href={byAttempt(b)}>재풀이 결과</a>
+                  {wrongEnabled && (
+                    <>
+                      <h4>복습 후 다시 틀린 문제</h4>
+                      <p>이전 응시 · {kst(a.submitted_at)} KST</p>
+                      {timeline.length === 0 ? (
+                        <p>
+                          두 응시 사이 복습 완료가 확인된 활성 오답이 없어요.
+                        </p>
+                      ) : (
+                        timeline.map((t) => <p key={t}>{t}</p>)
+                      )}
+                      <p>다시 풀기 · {kst(b.submitted_at)} KST</p>
+                    </>
+                  )}
+                  <a href={byAttempt(b)}>다시 풀기 결과</a>
                 </section>
               );
             })

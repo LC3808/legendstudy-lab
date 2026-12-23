@@ -1,3 +1,4 @@
+import { GradeTrend } from "./grade-trend";
 import { observe } from "@/lib/my/analysis-evidence";
 import { GradeExplorer, personalQA } from "./personal";
 import { useRouter } from "next/navigation";
@@ -41,6 +42,7 @@ type Term = {
   missing_count: number;
 };
 type Metric = {
+  missing_count?: number;
   latest_term?: Term;
   prior_term?: Term;
   change?: number | null;
@@ -170,6 +172,9 @@ function Metrics({ rows, home }: { rows: Metric[]; home: boolean }) {
       {["rank5", "rank9"].map((s) => {
         const group = rows.filter((r) => r.scheme === s),
           total = group.find((r) => r.group === "overall");
+        const terms = group
+          .filter((r) => /^term:\d{4}:[1-3]:[12]$/.test(r.group))
+          .sort((a, b) => a.group.localeCompare(b.group));
         const prev = total?.prior_term,
           last = total?.latest_term;
         const termLabel = (t: Term) =>
@@ -194,6 +199,27 @@ function Metrics({ rows, home }: { rows: Metric[]; home: boolean }) {
                 { comparison: true },
               )
             : null;
+        const table = ["term:", "subject:"].map((prefix) => (
+          <section key={prefix}>
+            <h3>{prefix === "term:" ? "학기별 변화" : "교과별 비교"}</h3>
+            {group
+              .filter((r) => r.group.startsWith(prefix))
+              .sort((a, b) => a.group.localeCompare(b.group))
+              .map((r) => (
+                <div className="row" key={r.group}>
+                  <b className="grow">
+                    {r.group
+                      .slice(prefix.length)
+                      .replace(/^(\d+):(\d):(\d)$/, "$1년 $2학년 $3학기")}
+                  </b>
+                  {r.eligible_count}/{r.count}과목{" "}
+                  <strong>
+                    {r.average == null ? "—" : r.average + "등급"}
+                  </strong>
+                </div>
+              ))}
+          </section>
+        ));
         return !total ? null : (
           <section key={s}>
             <h3>
@@ -208,28 +234,33 @@ function Metrics({ rows, home }: { rows: Metric[]; home: boolean }) {
                 {delta.value < 0 ? "개선" : delta.value > 0 ? "하락" : "변화"}
               </p>
             )}
-            {!home &&
-              ["term:", "subject:"].map((prefix) => (
-                <section key={prefix}>
-                  <h3>{prefix === "term:" ? "학기별 변화" : "교과별 비교"}</h3>
-                  {group
-                    .filter((r) => r.group.startsWith(prefix))
-                    .sort((a, b) => a.group.localeCompare(b.group))
-                    .map((r) => (
-                      <div className="row" key={r.group}>
-                        <b className="grow">
-                          {r.group
-                            .slice(prefix.length)
-                            .replace(/^(\d+):(\d):(\d)$/, "$1년 $2학년 $3학기")}
-                        </b>
-                        {r.eligible_count}/{r.count}과목{" "}
-                        <strong>
-                          {r.average == null ? "—" : r.average + "등급"}
-                        </strong>
-                      </div>
-                    ))}
-                </section>
-              ))}
+            <div
+              className={
+                personalQA && !home && terms.length > 0
+                  ? "grade-pair"
+                  : undefined
+              }
+            >
+              {!home && personalQA && terms.length > 0 && (
+                <GradeTrend
+                  max={s === "rank5" ? 5 : 9}
+                  periods={terms.map((r) => {
+                    const [, year, , term] = r.group.split(":");
+                    return Number(year) * 2 + Number(term);
+                  })}
+                  means={terms.map((r) => (r.missing_count ? null : r.average))}
+                />
+              )}
+              {!home &&
+                (personalQA ? (
+                  <details>
+                    <summary>학기별·교과별 상세 표</summary>
+                    {table}
+                  </details>
+                ) : (
+                  table
+                ))}
+            </div>
           </section>
         );
       })}

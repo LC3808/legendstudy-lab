@@ -270,7 +270,7 @@ function Breakdown({ data, year }: { data: DTO; year: string }) {
             <figcaption>{title}</figcaption>
             {data.metric_units[values[0].key] === "등급" && (
               <p>
-                막대 길이는 발표 등급 숫자입니다. 등급제와 모집단을 확인하세요.
+                막대 길이는 발표 등급 숫자입니다. 등급제와 성적 산출 대상을 확인하세요.
               </p>
             )}
             {title.includes("선택과목") && (
@@ -347,7 +347,7 @@ export function PublishedOutcomes({ data }: { data: DTO }) {
           ))}
         </select>
       </label>
-      <p>학년도별 공식 발표 이력입니다. 개인 성적과 비교하지 않습니다.</p>
+      <p>대학이 발표한 연도별 입시 결과입니다. 개인 성적과 비교하지 않습니다.</p>
       {!graphs.length && (
         <p>
           동일한 기준이 확인된 연도별 자료가 없어 비교 그래프를 제공하지
@@ -357,7 +357,7 @@ export function PublishedOutcomes({ data }: { data: DTO }) {
       {g && (
         <figure className="ac-series">
           <label>
-            발표 이력 선택
+            연도별 입시 결과 선택
             <select
               value={series}
               onChange={(e) => show(Number(e.target.value))}

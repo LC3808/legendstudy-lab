@@ -40,10 +40,10 @@ it("uses explicit matched rubric judgments and preserves gaps", () => {
   const a = point("a", null, 1),
     b = point("b", "a", 2);
   const view = render(<RoundEvidence points={[a, b]} />);
-  fireEvent.click(screen.getByText("최근 평가 요소와 단계 변화"));
+  fireEvent.click(screen.getByText("평가 요소별 성취도와 단계 변화"));
   expect(screen.getByText(/직전 대비 \+1단계/)).toBeVisible();
-  expect(screen.getByText(/반복 보완 1개/)).toBeVisible();
+  expect(screen.getByText(/반복되는 보완점 1개/)).toBeVisible();
   view.rerender(<RoundEvidence points={[a, point("b", "a", 2, "v2")]} />);
-  expect(screen.queryByText(/반복 보완/)).toBeNull();
+  expect(screen.queryByText(/반복되는 보완점/)).toBeNull();
   expect(screen.queryByText(/직전 대비/)).toBeNull();
 });
