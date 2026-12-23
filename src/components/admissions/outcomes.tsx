@@ -9,6 +9,8 @@ const labels: Record<string, string> = {
   applicant_count: "지원인원",
   recruitment_places: "모집인원",
   competition_ratio: "경쟁률",
+  effective_competition_ratio: "실질경쟁률",
+  minimum_met_rate: "수능최저 충족률",
   school_grade_cut_70: "내신 70% 컷",
   supplementary_last_rank: "충원 마지막 순위",
   csat_percentile_minimum: "수능 백분위 최저",
@@ -46,6 +48,8 @@ export type DTO = {
   comparison_contracts?: {
     official_series_id?: string | null;
     series_note?: string;
+    basis?: string;
+    metric_label?: string;
     comparison_allowed: boolean;
     grade_regime: string;
     rule_revision_id?: string;
@@ -61,7 +65,7 @@ function decodedRows(data: DTO) {
       value,
       status,
       source,
-      ,
+      section,
       table,
       row,
       column,
@@ -75,6 +79,7 @@ function decodedRows(data: DTO) {
       source: data.sources[source],
       contract: data.comparison_contracts?.[contract],
       page,
+      section,
       table,
       row,
       column,
@@ -89,7 +94,12 @@ export function publicHistory(data: DTO) {
   for (const r of decodedRows(data)) {
     if (
       !r.route ||
-      !["recruitment_places", "competition_ratio"].includes(r.key)
+      ![
+        "recruitment_places",
+        "competition_ratio",
+        "effective_competition_ratio",
+        "minimum_met_rate",
+      ].includes(r.key)
     )
       continue;
     const {
@@ -122,10 +132,26 @@ export function publicHistory(data: DTO) {
     .filter(
       (g) =>
         g.length > 1 &&
-        (g.every((r) => !Object.hasOwn(r.contract ?? {}, "official_series_id")) ||
-          g.every((r) => typeof r.contract?.official_series_id === "string" &&
-            r.contract.official_series_id.trim() !== "" &&
-            r.contract.official_series_id === g[0].contract?.official_series_id)) &&
+        (!["effective_competition_ratio", "minimum_met_rate"].includes(
+          g[0].key,
+        ) ||
+          g.every(
+            (r) =>
+              !!r.contract?.official_series_id &&
+              !!r.contract.basis &&
+              r.contract.basis === g[0].contract?.basis &&
+              (r.key !== "minimum_met_rate" || Number(r.value) <= 100),
+          )) &&
+        (g.every(
+          (r) => !Object.hasOwn(r.contract ?? {}, "official_series_id"),
+        ) ||
+          g.every(
+            (r) =>
+              typeof r.contract?.official_series_id === "string" &&
+              r.contract.official_series_id.trim() !== "" &&
+              r.contract.official_series_id ===
+                g[0].contract?.official_series_id,
+          )) &&
         new Set(g.map((r) => r.route.admission_year)).size === g.length &&
         g.every(
           (r) =>
@@ -144,6 +170,125 @@ export function publicHistory(data: DTO) {
       g.sort((a, b) => a.route.admission_year - b.route.admission_year),
     );
 }
+const breakdowns: [string, string[]][] = [
+  ["경쟁률", ["competition_ratio", "effective_competition_ratio"]],
+  ["수능최저 충족률", ["minimum_met_rate"]],
+  ["충원비율", ["supplementary_ratio"]],
+  [
+    "수학 선택과목 · 최종등록자 전체",
+    ["statistics_share", "calculus_share", "geometry_share"],
+  ],
+  [
+    "탐구 선택과목 · 최종등록자 전체",
+    ["social_share", "science_share", "mixed_share"],
+  ],
+  [
+    "영역별 백분위 · 최종등록자 상위 80%",
+    [
+      "korean_percentile_mean",
+      "math_percentile_mean",
+      "inquiry_percentile_mean",
+      "combined_percentile_mean",
+    ],
+  ],
+  [
+    "환산점수 · 최종등록자",
+    ["converted_score_cut_50", "converted_score_cut_70"],
+  ],
+];
+
+function Breakdown({ data, year }: { data: DTO; year: string }) {
+  const [selected, choose] = useState(-1);
+  const rows = decodedRows(data);
+  const routes = data.routes
+    .map((route, index) => ({ route, index }))
+    .filter(
+      ({ route }) =>
+        (!year || route.admission_year === Number(year)) &&
+        rows.some(
+          (x) =>
+            x.route === route && x.contract?.basis && x.status === "reported",
+        ),
+    )
+    .sort((a, b) => b.route.admission_year - a.route.admission_year);
+  const entry = routes.find((x) => x.index === selected) ?? routes[0];
+  if (!entry) return null;
+  const candidates = rows.filter((x) => x.route === entry.route);
+  return (
+    <details>
+      <summary>공식 지표 그래프</summary>
+      <label>
+        학년도 · 모집단위 · 전형
+        <select
+          value={entry.index}
+          onChange={(e) => choose(Number(e.target.value))}
+        >
+          {routes.map(({ route: r, index }) => (
+            <option key={index} value={index}>
+              {r.admission_year} · {r.campus} {r.unit} · {r.track}
+            </option>
+          ))}
+        </select>
+      </label>
+      {breakdowns.map(([title, keys]) => {
+        const values = keys.flatMap((key) => {
+          const match = candidates.filter((r) => r.key === key);
+          const x = match[0];
+          if (
+            match.length !== 1 ||
+            !x.source?.url ||
+            !x.contract?.basis ||
+            x.status !== "reported" ||
+            x.value == null ||
+            !/^\d+(?:\.\d+)?$/.test(x.value) ||
+            !Number.isFinite(Number(x.value)) ||
+            (["%", "백분위"].includes(data.metric_units[key]) &&
+              key !== "supplementary_ratio" &&
+              Number(x.value) > 100)
+          )
+            return [];
+          return [x];
+        });
+        if (!values.length) return null;
+        const max = Math.max(
+          ["%", "백분위"].includes(data.metric_units[values[0].key]) ? 100 : 1,
+          ...values.map((x) => Number(x.value)),
+        );
+        return (
+          <figure className="ac-series" key={title}>
+            <figcaption>{title}</figcaption>
+            {title.includes("선택과목") && (
+              <p>응시 분포이며 과목별 합격 유불리를 뜻하지 않습니다.</p>
+            )}
+            {values.map((x) => (
+              <details key={x.key}>
+                <summary>
+                  {x.key === "competition_ratio"
+                    ? "명목 경쟁률"
+                    : x.contract?.metric_label}{" "}
+                  {x.value} {data.metric_units[x.key]}
+                  <meter
+                    aria-hidden="true"
+                    min={0}
+                    max={max}
+                    value={Number(x.value)}
+                    style={{ display: "block", width: "100%" }}
+                  />
+                </summary>
+                <p>{x.contract?.basis}</p>
+                <Source
+                  url={x.source.url}
+                  title={`PDF ${x.page}쪽 · 표 ${x.table} · ${x.section === "PDF text line" ? "추출 줄" : "행"} ${x.row} · 열 ${x.column}`}
+                />
+              </details>
+            ))}
+          </figure>
+        );
+      })}
+    </details>
+  );
+}
+
 export function Outcomes({ id }: { id: string }) {
   const { data, status } = useRpc<DTO>("public_outcomes", { p_unit_id: id });
   if (!data) return status;
@@ -177,9 +322,7 @@ export function PublishedOutcomes({ data }: { data: DTO }) {
           ))}
         </select>
       </label>
-      <p>
-        모집인원과 경쟁률은 공식 발표 이력입니다. 개인 성적과 비교하지 않습니다.
-      </p>
+      <p>학년도별 공식 발표 이력입니다. 개인 성적과 비교하지 않습니다.</p>
       {!graphs.length && (
         <p>
           동일한 기준이 확인된 연도별 자료가 없어 비교 그래프를 제공하지
@@ -229,6 +372,7 @@ export function PublishedOutcomes({ data }: { data: DTO }) {
           ))}
         </figure>
       )}
+      <Breakdown data={data} year={year} />
       <table>
         <caption>전형별 공식 지표</caption>
         <thead>
@@ -256,7 +400,8 @@ export function PublishedOutcomes({ data }: { data: DTO }) {
                   />
                 </th>
                 <td>
-                  {labels[x.key] || x.key}
+                  {x.contract?.metric_label || labels[x.key] || x.key}
+                  {x.contract?.basis && <p>{x.contract.basis}</p>}
                   <p>
                     {x.contract?.grade_regime === "rank9"
                       ? "9등급제"
