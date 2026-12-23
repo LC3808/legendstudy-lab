@@ -10,12 +10,14 @@ export function MaterialPdfViewer({
   jump,
   anchor,
   onRendered,
+  onUnavailable,
 }: {
   load: () => Promise<Uint8Array>;
   positionKey: string;
   jumpPage?: number;
   jump?: { passage: boolean };
   anchor?: { page: number; box?: number[] };
+  onUnavailable?: () => void;
   onRendered?: (page: number) => void;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null),
@@ -24,6 +26,7 @@ export function MaterialPdfViewer({
     [page, setPage] = useState(1),
     [manualZoom, setZoom] = useState<number>(),
     [overview, showOverview] = useState(jump?.passage ?? false);
+  const [unavailable, markUnavailable] = useState(false);
   const previousTarget = useRef(jump);
   const previousJump = useRef(jumpPage);
   const [width, setWidth] = useState(600);
@@ -52,19 +55,24 @@ export function MaterialPdfViewer({
           try {
             p = Number(sessionStorage.getItem(positionKey)) || p;
           } catch {}
+        if (onRendered && (p < 1 || p > d.numPages)) throw Error("PDF_CHANGED");
         setPage(Math.min(d.numPages, Math.max(1, p)));
         setDoc(d);
         setError(false);
       })
-      .catch(() => {
-        if (active) setError(true);
+      .catch((reason) => {
+        if (active) {
+          setError(true);
+          markUnavailable(reason instanceof Error && ["PDF_UNAVAILABLE", "PDF_CHANGED", "PDF_DENIED"].includes(reason.message));
+          onUnavailable?.();
+        }
       });
     return () => {
       active = false;
       setDoc(null);
       void loaded?.destroy();
     };
-  }, [load, positionKey, attempt, onRendered]); // position is deliberately independent of a question jump
+  }, [load, positionKey, attempt, onRendered, onUnavailable]); // position is deliberately independent of a question jump
   useEffect(() => {
     if (
       !doc ||
@@ -155,8 +163,10 @@ export function MaterialPdfViewer({
         if (
           active &&
           !(e instanceof Error && e.name === "RenderingCancelledException")
-        )
+        ) {
           setError(true);
+          onUnavailable?.();
+        }
       }
     };
     void render();
@@ -171,6 +181,7 @@ export function MaterialPdfViewer({
     positionKey,
     width,
     onRendered,
+    onUnavailable,
     anchor,
     box,
     pinned,
@@ -239,10 +250,16 @@ export function MaterialPdfViewer({
       </div>
       {error ? (
         <div role="alert">
-          PDF를 열지 못했어요.{" "}
+          {onUnavailable
+            ? unavailable
+              ? "등록된 문제지가 변경되었거나 이용할 수 없어요. 자료가 복구되어야 채점할 수 있어요."
+              : "문제지를 확인하지 못해 채점할 수 없어요. 연결 상태를 확인해 주세요."
+            : "PDF를 열지 못했어요."}{" "}
+          {onUnavailable && <p>제출한 답은 유지돼요. 문제 선택으로 돌아가 나중에 이어 풀 수 있어요.</p>}
           <button
             onClick={() => {
               setError(false);
+              markUnavailable(false);
               setAttempt((x) => x + 1);
             }}
           >

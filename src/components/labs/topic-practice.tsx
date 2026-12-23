@@ -1,3 +1,4 @@
+import { logAnalytics } from "@/lib/analytics/client";
 import {
   useState,
   useEffect,
@@ -265,14 +266,14 @@ function GrowthSummary({ rows, label }: { rows?: Growth[]; label: string }) {
           {row.n > 0 && (
             <>
               <p>
-                {row.n}문항 중 정답 {row.hits} · 오답 {row.n - row.hits} ·
+                {row.n}문항 중 정답 {row.hits}문항 · 오답 {row.n - row.hits}문항 ·
                 정답률 {row.accuracy}% · 감점 {row.loss}점
               </p>
               <p>최근 {row.recent.length}문항 · 이전부터 순서대로</p>
               <ol className="m9-history">
                 {row.recent.map((hit, i) => (
                   <li key={i} data-hit={hit}>
-                    {hit ? "✓ 정답" : "× 오답"}
+                    {hit ? "○ 정답" : "× 오답"}
                   </li>
                 ))}
               </ol>
@@ -373,6 +374,7 @@ function Analysis({
   data,
   refresh,
 }: Context & { data: Topics; refresh: () => void }) {
+  const axesViewed = useRef(new Set<string>());
   const [selection, choose] = useState("");
   const [question, open] = useState("");
   const [task, start] = useState<Task>();
@@ -451,6 +453,10 @@ function Analysis({
     start(undefined);
   };
   const chooseAxis = (name: string) => {
+    if (name !== group.axis && !axesViewed.current.has(name)) {
+      axesViewed.current.add(name);
+      logAnalytics("m9_analysis_detail");
+    }
     choose(stamp(data.groups.find((g) => g.axis === name)!));
     pick("");
   };
@@ -487,10 +493,9 @@ function Analysis({
   const weak = comparable
     ? ranked.find((g) => g.accuracy < 70 && g.wrong_tests >= 2)
     : undefined;
-  const visibleGroups =
-    expanded === group.axis
-      ? axisGroups
-      : axisGroups.filter((g, i) => i < 5 || g === group);
+  const extremes = [...axisGroups.slice(0, 2), ...axisGroups.slice(-2)];
+  const summarized = axisGroups.length > 4 && expanded !== group.axis && extremes.includes(group);
+  const visibleGroups = summarized ? extremes : axisGroups;
   function back(to: "summary" | "item", tier: Tier = "A") {
     focus.current = to;
     start(undefined);
@@ -583,6 +588,7 @@ function Analysis({
             <button
               key={s.id}
               onClick={() => {
+                logAnalytics("m9_resume");
                 const source = byId.get(s.origin)!;
                 open(source.question_id);
                 practice(source, s.questions[s.done], s);
@@ -652,11 +658,14 @@ function Analysis({
       <div className="pair">
         <section>
           <h3>{label(group.axis)} 정답률</h3>
-          {visibleGroups.map((g) => (
+          {summarized && <p>주요 항목 · 정답률이 낮은 2개와 높은 2개를 보여 드려요.</p>}
+          {visibleGroups.map((g, i) => (
             <button
               key={g.label}
               aria-pressed={g === group}
               className="m9-range"
+              data-upper={summarized && i === 2}
+              data-small={g.n < 10 || g.tests < 3}
               onClick={() => {
                 choose(stamp(g));
                 pick("");
@@ -665,6 +674,7 @@ function Analysis({
               <span>
                 {g === group ? "✓ " : ""}
                 {title(g)} · {g.n}문항
+                {(g.n < 10 || g.tests < 3) && " · 표본 적음"}
               </span>
               <b>{g.accuracy}%</b>
               <span className="analysis-meter" aria-hidden>
@@ -946,7 +956,11 @@ function SetActions({
                   key={size}
                   className="primary"
                   disabled={busy}
-                  onClick={() => (ongoing ? launch(ongoing) : begin(size))}
+                  onClick={() => {
+                    if (!ongoing) return begin(size);
+                    logAnalytics("m9_resume");
+                    launch(ongoing);
+                  }}
                 >
                   {ongoing
                     ? size + "문항 세트 이어 풀기"
@@ -1019,6 +1033,11 @@ function Practice({
     passage: !!q.passage_page,
   });
   const opened = useRef(new Set<string>());
+  const unavailable = useCallback(() => {
+    verify(false);
+    opened.current.clear();
+  }, []);
+
   const missed = origin.current === false;
   const ready = useCallback(
     (page: number) => {
@@ -1177,6 +1196,7 @@ function Practice({
                     공통 지문 {q.passage_page}쪽
                   </button>
                 )}
+                {!q.paper_page && <small>첫 쪽에서 열려요. {q.number}번을 직접 찾아 주세요.</small>}
                 {q.paper_page && (
                   <button
                     onClick={() => go({ page: q.paper_page!, passage: false })}
@@ -1210,6 +1230,7 @@ function Practice({
               box: view === "paper" ? q.paper_box : q.solution_box,
             }}
             onVerified={ready}
+            onUnavailable={view === "paper" ? unavailable : undefined}
           />
         </div>
         <div className="m9-answer">
@@ -1432,11 +1453,9 @@ function SetResult({
                 {q.title} · {q.number}번
               </small>
             </span>
-            {q.correct === false &&
-            q.answer != null &&
-            q.accepted?.length &&
-            !q.accepted.includes(q.answer) ? (
-              <button onClick={() => review(q)}>틀린 문제 다시 확인</button>
+            {typeof q.correct === "boolean" && q.answer != null &&
+            q.accepted?.length && q.accepted.includes(q.answer) === q.correct ? (
+              <button onClick={() => review(q)}>{q.correct ? "맞힌 문제 다시 보기" : "틀린 문제 다시 확인"}</button>
             ) : null}
           </li>
         ))}

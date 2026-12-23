@@ -14,7 +14,7 @@ export function collectionReadiness(config: Ga4Config): string {
   return '수집 대기 · 설정 존재, 실제 수신 미검증';
 }
 // Never transmit query strings, identifiers, user titles, OAuth callbacks or unknown paths.
-const paths = ['/', '/login', '/pricing', '/essay-lab', '/essay-lab/universities', '/essay-lab/write', '/my/essays', '/my/essays/result', '/my/pattern', '/notices', '/notices/detail', '/support'];
+const paths = ['/exam-analysis/results', '/', '/login', '/pricing', '/essay-lab', '/essay-lab/universities', '/essay-lab/write', '/my/essays', '/my/essays/result', '/my/pattern', '/notices', '/notices/detail', '/support'];
 export function analyticsPath(pathname: string): string | null {
   const path = pathname.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
   if (paths.includes(path)) return path;

@@ -9,6 +9,7 @@ export function Pdf({
   explanation = false,
   pin,
   onVerified,
+  onUnavailable,
   memory,
   jump,
 }: {
@@ -24,6 +25,7 @@ export function Pdf({
     anchorPage?: number;
     box?: number[];
   };
+  onUnavailable?: () => void;
   onVerified?: (page: number) => void;
   memory?: Map<string, Uint8Array>;
   jump?: { passage: boolean };
@@ -50,7 +52,8 @@ export function Pdf({
         !r.title.includes("짝수형") &&
         /\.pdf/i.test(r.title),
     );
-    if (error || files?.length !== 1) throw Error();
+    if (error) throw Error();
+    if (files?.length !== 1) throw Error("PDF_UNAVAILABLE");
     const id = files[0].id;
     await api.check();
     const token = (await api.client.auth.getSession()).data.session
@@ -76,7 +79,7 @@ export function Pdf({
       body: JSON.stringify({ id }),
       redirect: "error",
     });
-    if (!response.ok) throw Error();
+    if (!response.ok) throw Error([403,404,410].includes(response.status) ? "PDF_UNAVAILABLE" : "PDF_LOAD");
     const bytes = new Uint8Array(await response.arrayBuffer());
     const actual = await hashPdf(bytes);
     if (idPin !== undefined) {
@@ -99,6 +102,7 @@ export function Pdf({
       jump={jump}
       anchor={anchor}
       onRendered={onVerified}
+      onUnavailable={onUnavailable}
       positionKey={[
         "lab",
         api.owner,

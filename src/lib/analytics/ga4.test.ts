@@ -41,3 +41,7 @@ describe('GA4 collection bootstrap (no network)',()=>{
   expect(collectionReadiness({...config,enabled:false})).toContain('비활성');expect(collectionReadiness({...config,measurementId:''})).toContain('측정 ID');expect(collectionReadiness(config)).toContain('실제 수신 미검증');expect(analyticsPath('/my/essays/result?run=secret')).toBe('/my/essays/result');
  });
 });
+it('keeps only the fixed exam result path for practice actions', () => {
+  expect(analyticsPath('/exam-analysis/results?attempt=private#answer')).toBe('/exam-analysis/results');
+  expect(analyticsPath('/exam-analysis/results/private')).toBeNull();
+});

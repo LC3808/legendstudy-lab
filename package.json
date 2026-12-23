@@ -6,6 +6,7 @@
   "description": "LegendStudy LAB — static Next.js App Router foundation",
   "scripts": {
     "dev": "node scripts/copy-pdf-worker.mjs && NODE_ENV=development next dev",
+    "build:app96": "node scripts/check-app96.mjs && pnpm build",
     "build": "node scripts/copy-pdf-worker.mjs && NODE_ENV=production next build",
     "start": "NODE_ENV=production next start",
     "lint": "eslint",

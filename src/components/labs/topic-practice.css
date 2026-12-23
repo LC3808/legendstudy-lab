@@ -215,3 +215,11 @@
     max-height: 68dvh;
   }
 }
+
+.student-lab .m9 .m9-range[data-small="true"] .analysis-meter i {
+  opacity: 0.45;
+}
+.student-lab .m9 .m9-range[data-upper="true"] {
+  margin-top: 1.15rem;
+  box-shadow: 0 -0.6rem 0 -0.55rem var(--analysis-selected);
+}
