@@ -4,7 +4,7 @@ import { PersonalEntry } from "@/components/personal-entry";
  * LegendStudy LAB landing — Axis Data Tracks.
  *
  * The landing states what the service gives a student, not how it is built. It
- * carries the Hero, the three service axes and one value statement, and nothing
+ * carries the Hero, the four services and one value statement, and nothing
  * else: no implementation status, no policy wording and no repeated explanation.
  * The track diagrams are conceptual only and render no student score, date,
  * prediction or live-product data.
@@ -25,6 +25,11 @@ const labs = [
     no: "03",
     title: "논술 LAB",
     copy: "대학별 평가 기준에 맞춰 내 답안을 점검하고 다시 써봅니다.",
+  },
+  {
+    no: "04",
+    title: "입시 LAB",
+    copy: "대학과 학과를 찾고 목표부터 지원 일정까지 관리하세요.",
   },
 ] as const;
 
@@ -87,14 +92,14 @@ export function LabLanding() {
         aria-labelledby="three-labs-title"
       >
         <div className="ll-section-heading">
-          <p className="ll-eyebrow">Three LABs</p>
+          <p className="ll-eyebrow">Four LABs</p>
           <h2 className="ll-section-title" id="three-labs-title">
             나에게 필요한 LAB
           </h2>
         </div>
         <div
           className="ll-labs__grid"
-          aria-label="LegendStudy LAB의 세 가지 분석 축"
+          aria-label="LegendStudy LAB의 네 가지 서비스"
         >
           {labs.map((lab, index) => (
             <article key={lab.no} className="ll-lab">
@@ -104,7 +109,7 @@ export function LabLanding() {
               <a
                 className="lab-enter"
                 href={
-                  ["/score-analysis/", "/exam-analysis/", "/essay-lab/"][index]
+                  ["/score-analysis/", "/exam-analysis/", "/essay-lab/", "/admissions/"][index]
                 }
               >
                 {lab.title} 바로가기 →

@@ -75,3 +75,18 @@ describe('admin official schedule boundary', () => {
     expect(parseAdmissionSchedules({ schedules: [saved], universities: [{ id: 'university', name: '아주대학교' }] }).schedules).toHaveLength(1);
   });
 });
+
+describe('입시 LAB 기간 및 단계',()=>{
+  it('preserves the deadline and rejects a reversed period',()=>{
+    const schedule={...input,event_type:'APPLICATION_PERIOD' as const,start_date:'2026-12-01',start_time:'10:00'};
+    expect(validateAdmissionSchedule(schedule)).toBeNull();
+    expect(validateAdmissionSchedule({...schedule,start_date:'2026-12-06'})).toContain('마감');
+    expect(validateAdmissionSchedule({...schedule,stage:2})).toContain('단계');
+  });
+  it('reads the actual stage while preserving old events',()=>{
+    const stage={...eventFixture,official_event_id:'event-b',event_type:'STAGE_RESULT',stage:2};
+    expect(parseAdmissionDayEvents({events:[stage,eventFixture]})).toEqual([stage,eventFixture]);
+    expect(validateAdmissionSchedule({...input,event_type:'ADDITIONAL_RESULT'})).toBeNull();
+    expect(validateAdmissionSchedule({...input,event_type:'DOCUMENT_SUBMISSION'})).toBeNull();
+  });
+});

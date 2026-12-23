@@ -16,6 +16,7 @@ describe("release routes", () => {
     expect(policyRoutes.map((route) => route.href)).toEqual([
       "/privacy/",
       "/terms/",
+      "/refund/",
       "/support/",
       "/account-deletion/",
     ]);
@@ -70,16 +71,18 @@ describe("release routes", () => {
       "/score-analysis/",
       "/exam-analysis/",
       "/essay-lab/",
+      "/admissions/",
       "/pricing/",
     ]);
     expect(authenticatedProductRoutes.map((route) => route.label)).toEqual([
       "내신 LAB",
       "수능 LAB",
       "논술 LAB",
+      "입시 LAB",
       "이용 안내",
     ]);
     // The account and support entries live in the header action cluster and in
-    // MY, so the product menu carries only the three service axes.
+    // MY, so the product menu carries the four LABs and pricing.
     for (const label of ["마이페이지", "내 기록", "고객센터", "계정 설정"]) {
       expect(authenticatedProductRoutes.map((route) => route.label)).not.toContain(label);
     }

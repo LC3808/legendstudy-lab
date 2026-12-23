@@ -2,13 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { assertOwner } from './data';
 
 export const admissionEventLabels = {
+  APPLICATION_PERIOD: '원서접수', DOCUMENT_SUBMISSION: '서류 제출', ADDITIONAL_RESULT: '충원 합격',
   ESSAY: '논술고사', INTERVIEW: '면접고사', PRACTICAL: '실기고사',
   STAGE_RESULT: '1단계 합격자 발표', INITIAL_RESULT: '최초 합격자 발표',
   REGISTRATION_DEADLINE: '등록 마감', OTHER: '기타 공식 일정',
 } as const;
 export type AdmissionEventType = keyof typeof admissionEventLabels;
 export type AdmissionDayEvent = {
-  official_event_id: string; day_target_id: string | null; title: string;
+  stage?: number; official_event_id: string; day_target_id: string | null; title: string;
   university_name: string; event_type: AdmissionEventType; event_date: string | null;
   event_time: string | null; status: 'ACTIVE' | 'DISMISSED' | 'CANCELLED';
   source_url: string | null; source_note: string; revision: number;
@@ -72,6 +73,7 @@ export function parseAdmissionDayEvent(value: unknown): AdmissionDayEvent {
   const event_date = dateOnly(row.event_date), day_target_id = row.day_target_id === null ? null : text(row.day_target_id);
   if (status === 'ACTIVE' && (!day_target_id || !event_date)) throw new ScheduleError('INVALID');
   return {
+    ...(row.stage == null ? {} : {stage: positiveRevision(row.stage)}),
     official_event_id: text(row.official_event_id), day_target_id, title: text(row.title), university_name: text(row.university_name),
     event_type: kind as AdmissionEventType, event_date, event_time: row.event_time == null ? null : text(row.event_time),
     status: status as AdmissionDayEvent['status'], source_url: sourceUrl(row.source_url), source_note: row.source_note == null ? '' : text(row.source_note),

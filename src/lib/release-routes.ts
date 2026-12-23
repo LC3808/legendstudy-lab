@@ -3,6 +3,7 @@ export const publicReleaseRoutes = [
   { href: "/score-analysis/", label: "내신 LAB" },
   { href: "/exam-analysis/", label: "수능 LAB" },
   { href: "/essay-lab/", label: "논술 LAB" },
+  { href: "/admissions/", label: "입시 LAB" },
   { href: "/pricing/", label: "이용 안내" },
 ] as const;
 

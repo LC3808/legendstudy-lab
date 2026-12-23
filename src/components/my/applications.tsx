@@ -11,7 +11,7 @@ function useRequestKey(){
  const previous=useRef<{input:string;key:string}|null>(null);
  return (input:unknown)=>{const signature=JSON.stringify(input);if(previous.current?.input!==signature)previous.current={input:signature,key:crypto.randomUUID()};return previous.current.key;};
 }
-export type ApplicationSeed={university:{id:string;name:string};division:string;key:string};
+export type ApplicationSeed={university:{id:string;name:string};division:string;year?:number;phase?:string;campus?:string;track?:string;key:string};
 export function ApplicationsPanel({seed=null,clearSeed=()=>{},allowCreate=true}:{seed?:ApplicationSeed|null;clearSeed?:()=>void;allowCreate?:boolean}={}){
  const result=useOwnerData(readAllApplications);
  if(!result.data)return <DataStatus error={result.error} reload={result.reload}/>;
@@ -51,8 +51,8 @@ function ApplicationForm({application,seed,done,cancel}:{application?:Applicatio
  const [query,setQuery]=useState('');const [results,setResults]=useState<{id:string;name:string}[]>([]);
  // New applications default to the upcoming admission year (e.g. 2027 in late 2026),
  // never the 1900 input floor; an existing record keeps its own saved year.
- const [year,setYear]=useState(application?application.admission_year.toString():String(new Date().getFullYear()+1));const [division,setDivision]=useState(application?.intended_division??seed?.division??'');
- const [type,setType]=useState(application?.admission_type??'수시');const [name,setName]=useState(application?.admission_name??'');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+ const [year,setYear]=useState(application?application.admission_year.toString():String(seed?.year??new Date().getFullYear()+1));const [division,setDivision]=useState(application?.intended_division??seed?.division??'');
+ const [type,setType]=useState(application?.admission_type??seed?.phase??'수시');const [name,setName]=useState(application?.admission_name??seed?.track??'');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
  // 수시/정시 is the common choice; a legacy or other saved value is kept as its own
  // option so editing never silently rewrites it.
  const typeOptions=['수시','정시',...(type&&!['수시','정시'].includes(type)?[type]:[])];
@@ -65,7 +65,7 @@ function ApplicationForm({application,seed,done,cancel}:{application?:Applicatio
   <form className="my-goal-form my-search-line" onSubmit={search}><label>지원 대학 검색<input value={query} maxLength={60} onChange={e=>setQuery(e.target.value)} disabled={busy}/></label><button disabled={busy||!query.trim()} className="button button--outline button--small">검색</button></form>
   {results.length>0&&<ul className="my-search-results">{results.map(u=><li key={u.id}>{u.name} <button type="button" disabled={busy} className="text-link" onClick={()=>{setUniversity(u);setResults([]);}}>선택</button></li>)}</ul>}
   <form className="my-application-form" onSubmit={save}>
-   <p>{university?.name??'지원 대학을 선택해 주세요.'}</p>
+   <p>{university?.name??'지원 대학을 선택해 주세요.'}{seed?.campus && seed.university.id===university?.id && ' · '+seed.campus}</p>
    <label>입학학년도<input type="number" min={1900} max={2200} required value={year} onChange={e=>setYear(e.target.value)} disabled={busy}/></label>
    <label>지원 학과·모집단위<input maxLength={120} required value={division} onChange={e=>setDivision(e.target.value)} disabled={busy}/></label>
    <fieldset className="my-radio-group"><legend>모집 구분</legend>{typeOptions.map(v=><label key={v} className="my-radio"><input type="radio" name="admission-type" value={v} required checked={type===v} disabled={busy} onChange={()=>setType(v)}/>{v}</label>)}</fieldset>

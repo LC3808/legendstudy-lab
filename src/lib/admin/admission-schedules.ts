@@ -3,6 +3,7 @@ import { admissionEventLabels, admissionRpc, dateOnly, positiveRevision, record,
 
 export type AdmissionScheduleInput = {
   university_id: string; academic_year: number; campus: string; title: string;
+  start_date?: string | null; start_time?: string | null; stage?: number | null;
   event_type: AdmissionEventType; event_date: string | null; event_time: string | null;
   admission_names: string[]; division_names: string[]; source_url: string | null;
   source_sha256: string | null; source_page: number | null; source_note: string;
@@ -21,6 +22,7 @@ export function parseAdmissionSchedule(value: unknown): AdmissionSchedule {
     id: text(row.id), revision: positiveRevision(row.revision), university_id: text(row.university_id),
     university_name: row.university_name == null ? '' : text(row.university_name), academic_year: row.academic_year as number,
     campus: text(row.campus), title: text(row.title), event_type: kind as AdmissionEventType,
+    start_date: dateOnly(row.start_date ?? null), start_time: row.start_time == null ? null : text(row.start_time), stage: row.stage == null ? null : positiveRevision(row.stage),
     event_date: dateOnly(row.event_date), event_time: row.event_time == null ? null : text(row.event_time),
     admission_names: scope(row.admission_names), division_names: scope(row.division_names), source_url: sourceUrl(row.source_url),
     source_sha256: row.source_sha256 == null ? null : text(row.source_sha256), source_page: row.source_page == null ? null : positiveRevision(row.source_page),
@@ -38,7 +40,9 @@ export function validateAdmissionSchedule(input: AdmissionScheduleInput): string
   if (!input.title.trim() || Array.from(input.title.trim()).length > 15) return 'D-Day 표시 이름은 1~15자로 입력해 주세요.';
   if (!input.admission_names.length || !input.division_names.length || [...input.admission_names, ...input.division_names].some(name => !name.trim())) return '확인 대기 일정도 적용 전형과 모집단위를 각각 입력해 주세요. 전체 적용은 지원하지 않습니다.';
   if (input.source_sha256 && !/^[a-f\d]{64}$/i.test(input.source_sha256)) return '출처 SHA256은 64자리 16진수로 입력해 주세요.';
-  try { sourceUrl(input.source_url); dateOnly(input.event_date); } catch { return '날짜와 공식 출처 URL을 확인해 주세요.'; }
+  if ((input.start_time && !input.start_date) || (input.start_date && (!input.event_date || input.start_date > input.event_date || (input.start_date === input.event_date && input.event_time && input.start_time && input.start_time > input.event_time)))) return '시작일과 마감일을 확인해 주세요.';
+  if (input.stage != null && (input.event_type !== 'STAGE_RESULT' || !Number.isSafeInteger(input.stage) || input.stage < 1)) return '발표 단계를 확인해 주세요.';
+  try { dateOnly(input.start_date ?? null); sourceUrl(input.source_url); dateOnly(input.event_date); } catch { return '날짜와 공식 출처 URL을 확인해 주세요.'; }
   if (input.is_published && input.verification_status !== 'VERIFIED') return '공식 확인을 완료한 일정만 공개할 수 있습니다.';
   if (input.verification_status === 'VERIFIED' && (!input.event_date || !input.source_url || Array.from(input.source_note.trim()).length < 5)) return '공식 확인에는 날짜, 공식 출처와 5자 이상의 검수 근거가 필요합니다.';
   return null;

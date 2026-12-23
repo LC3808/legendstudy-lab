@@ -7,13 +7,13 @@ import { AuthProvider } from "@/components/auth-context";
 import { LabLanding } from "@/components/lab-landing";
 
 describe("Axis Data Tracks landing", () => {
-  it("keeps the fixed two-line Hero and the three service axes", () => {
+  it("keeps the fixed two-line Hero and all four LABs", () => {
     const { container } = render(<AuthProvider><LabLanding /></AuthProvider>);
 
     expect(screen.getByRole("heading", { level: 1, name: "데이터가 쌓일수록,나의 가능성은 선명해집니다." })).toBeInTheDocument();
     expect(screen.getAllByText("하나의 기록으로 연결됩니다.")).toHaveLength(1);
 
-    for (const title of ["내신 LAB", "수능 LAB", "논술 LAB"]) {
+    for (const title of ["내신 LAB", "수능 LAB", "논술 LAB", "입시 LAB"]) {
       expect(screen.getByRole("heading", { level: 3, name: title })).toBeInTheDocument();
     }
 
@@ -23,10 +23,10 @@ describe("Axis Data Tracks landing", () => {
 
     expect(container.querySelector(".ll-convergence, .ll-ledger, .ll-convergence-node, svg")).toBeNull();
     expect(
-      screen.getByRole("heading", { level: 2, name: "내신부터 수시모집과 수능까지, 학생의 대입 성공을 이해하는 세 가지 축" }),
+      screen.getByRole("heading", { level: 2, name: "나에게 필요한 LAB" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "연결된 데이터가 합격 가능성을 높입니다." }),
+      screen.getByRole("heading", { level: 2, name: "이제, 나의 기록을 쌓아보세요." }),
     ).toBeInTheDocument();
     expect(screen.queryByText("기능이 아니라, 데이터가 이어집니다.")).not.toBeInTheDocument();
   });
@@ -36,16 +36,16 @@ describe("Axis Data Tracks landing", () => {
 
     // One sentence per axis card, and the axis cards carry no status label.
     expect(screen.getByText("과목별 성적과 변화에서 강점과 보완점을 확인합니다.")).toBeInTheDocument();
-    expect(screen.getByText("성적의 변화와 현재 위치를 확인합니다.")).toBeInTheDocument();
+    expect(screen.getByText("모의고사와 수능을 채점하고 성적을 기록하세요.")).toBeInTheDocument();
     expect(screen.getByText("대학별 평가 기준에 맞춰 내 답안을 점검하고 다시 써봅니다.")).toBeInTheDocument();
     for (const status of ["설계 단계", "준비 단계"]) {
       expect(screen.queryByText(status)).not.toBeInTheDocument();
     }
 
-    // Section 3 keeps the two-sentence value statement only.
+    // The fourth LAB introduces university discovery and management.
     expect(
       screen.getByText(
-        "내신, 모의고사·수능, 논술을 따로 보지 않습니다. 기록이 쌓일수록 현재 위치와 다음에 보완할 것이 더 선명해집니다.",
+        "대학과 학과를 찾고 목표부터 지원 일정까지 관리하세요.",
       ),
     ).toBeInTheDocument();
 

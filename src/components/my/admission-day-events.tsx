@@ -34,7 +34,7 @@ function AdmissionDayEvents({ client, owner }: { client: NonNullable<ReturnType<
   }, [reload]);
   async function act(event: AdmissionDayEvent, action: 'dismiss' | 'restore') {
     if (writing.current) return;
-    if (action === 'dismiss' && !window.confirm(`${event.university_name} ${admissionEventLabels[event.event_type]} 일정을 삭제할까요? 지원 기록은 유지되며, 직접 복원하기 전에는 다시 추가되지 않습니다.`)) return;
+    if (action === 'dismiss' && !window.confirm(`${event.university_name} ${event.stage ? event.stage+"단계 발표" : admissionEventLabels[event.event_type]} 일정을 삭제할까요? 지원 기록은 유지되며, 직접 복원하기 전에는 다시 추가되지 않습니다.`)) return;
     writing.current = true; generation.current += 1; setBusy(true); setError(''); setMessage('');
     const signature = JSON.stringify([event.official_event_id, event.revision, action]);
     if (request.current?.signature !== signature) request.current = { signature, key: crypto.randomUUID() };
@@ -67,7 +67,7 @@ function AdmissionDayEvents({ client, owner }: { client: NonNullable<ReturnType<
   </section>;
 }
 function AdmissionDayRow({ event, busy, act }: { event: AdmissionDayEvent; busy: boolean; act: (event: AdmissionDayEvent, action: 'dismiss' | 'restore') => Promise<void> }) {
-  const title = `${event.university_name} ${admissionEventLabels[event.event_type]}`;
+  const title = `${event.university_name} ${event.stage ? event.stage+"단계 발표" : admissionEventLabels[event.event_type]}`;
   return <article className="admission-days__event" aria-label={`${title} ${event.status === 'DISMISSED' ? '삭제됨' : ''}`}>
     <div><span className="admission-days__badge">입시 일정</span><h3>{title}</h3><p>{event.event_date?.replaceAll('-', '.') ?? '날짜 확인 중'}{event.event_time ? ` · ${event.event_time.slice(0, 5)} KST` : ''}</p>
       {event.source_url && <a className="text-link" href={event.source_url} target="_blank" rel="noopener noreferrer">공식 일정 확인 ↗</a>}
