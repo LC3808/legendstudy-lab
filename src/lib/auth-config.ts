@@ -10,6 +10,8 @@ type AuthEnvironment = {
   approvedPreviewOrigin?: string;
   approvedPreviewSupabaseUrl?: string;
   localQaEnabled?: string;
+  privateQaOrigin?: string;
+  app96Enabled?: string;
 };
 
 export type BrowserAuthConfig = {
@@ -43,12 +45,22 @@ export function getBrowserAuthConfig(
     approvedPreviewOrigin: process.env.NEXT_PUBLIC_AUTH_PREVIEW_ORIGIN,
     approvedPreviewSupabaseUrl: process.env.NEXT_PUBLIC_AUTH_PREVIEW_SUPABASE_URL,
     localQaEnabled: process.env.NEXT_PUBLIC_LOCAL_QA_ENABLED,
+    privateQaOrigin: process.env.NEXT_PUBLIC_APP96_PRIVATE_ORIGIN,
+    app96Enabled: process.env.NEXT_PUBLIC_APP96_QA,
   },
   origin: string | undefined = typeof window === "undefined" ? undefined : window.location.origin,
 ): BrowserAuthConfig | null {
   const url = environment.url?.trim().replace(/\/$/, "");
   const publishableKey = environment.publishableKey?.trim();
 
+  // A private artifact must fail closed if served from the public domain.
+  // Access at the edge and per-account RPC authorization remain mandatory.
+  const host = environment.privateQaOrigin;
+  const privateQA = host === "https://app96-qa.legendstudy.com" && origin === host
+    && environment.app96Enabled === "true" && url === legendStudySupabaseUrl
+    && !environment.approvedPreviewOrigin && !environment.approvedPreviewSupabaseUrl
+    && environment.localQaEnabled !== "true";
+  if (host && !privateQA) return null;
   const production = origin === "https://lab.legendstudy.com" && url === legendStudySupabaseUrl;
   const previewOrigin = environment.approvedPreviewOrigin;
   const previewUrl = environment.approvedPreviewSupabaseUrl;
@@ -63,7 +75,7 @@ export function getBrowserAuthConfig(
     && origin === "http://127.0.0.1:4308"
     && url === "http://127.0.0.1:54321";
 
-  if ((!production && !preview && !localQa) || !publishableKey || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) {
+  if ((!production && !preview && !localQa && !privateQA) || !publishableKey || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) {
     return null;
   }
 

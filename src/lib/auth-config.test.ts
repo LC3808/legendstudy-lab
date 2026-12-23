@@ -41,3 +41,15 @@ it("isolates the explicitly enabled loopback QA build from production and remote
     expect(getBrowserAuthConfig(local, origin)).toBeNull();
   expect(getBrowserAuthConfig({...local, url: legendStudySupabaseUrl}, "http://127.0.0.1:4308")).toBeNull();
 });
+
+it("isolates the dedicated APP96 host without enabling production on general previews", () => {
+  const host = "https://app96-qa.legendstudy.com";
+  const env = {url: legendStudySupabaseUrl, publishableKey: preview.publishableKey,
+    app96Enabled: "true", privateQaOrigin: host};
+  expect(getBrowserAuthConfig(env, host)?.url).toBe(legendStudySupabaseUrl);
+  for (const origin of ["https://lab.legendstudy.com", preview.approvedPreviewOrigin, host + ".invalid", undefined])
+    expect(getBrowserAuthConfig(env, origin)).toBeNull();
+  for (const changes of [{privateQaOrigin: undefined}, {app96Enabled: "false"},
+    {privateQaOrigin: "*"}, {approvedPreviewOrigin: host}, {url: preview.url}, {localQaEnabled: "true"}])
+    expect(getBrowserAuthConfig({...env, ...changes}, host)).toBeNull();
+});
