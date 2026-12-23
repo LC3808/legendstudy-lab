@@ -1,4 +1,5 @@
 'use client';
+import {StudyGoal} from "./study-goal";
 import {useState} from 'react';
 import {DataStatus, useOwnerData} from './owner-data';
 import {readStudy, studyDuration, type StudySummary} from '@/lib/my/foundation';
@@ -110,6 +111,7 @@ function StudyDashboard({d, reload}: {d: StudySummary; reload: () => void}) {
       ) : (
         <StudyBars days={days} interactive={process.env.NEXT_PUBLIC_APP96_QA === "true"} />
       )}
+      {process.env.NEXT_PUBLIC_APP96_QA==="true" && process.env.NEXT_PUBLIC_APP96_GOALS==="true" && <StudyGoal summary={d}/>}
       <p className="my-study__note">한국 시간 기준 · 앱에서 완료하고 동기화한 기록입니다.</p>
       <button className="text-link" onClick={reload}>새로고침</button>
     </div>

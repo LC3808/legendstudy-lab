@@ -35,6 +35,7 @@ import {
   type Overview,
 } from "./model";
 import { GoalEditor } from "./goal";
+import { GoalComparison } from "./compare-goals";
 import { Explore } from "./explore";
 import "./admissions.css";
 
@@ -247,6 +248,9 @@ function Manage({ all, eligible }: { all: boolean; eligible: boolean }) {
           choose={choose}
         />
       )}
+      {process.env.NEXT_PUBLIC_APP96_QA === "true" &&
+        all &&
+        include("목표") && <GoalComparison goals={targets} />}
       <div className={all ? "" : "ac-split"}>
         <div>
           {include("목표") && (

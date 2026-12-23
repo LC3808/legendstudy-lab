@@ -1,4 +1,5 @@
 'use client';
+import {LearningActions} from "./learning-actions";
 import Link from 'next/link';
 import {useState} from 'react';
 import {EssayGrowth} from './essay-history-growth';
@@ -20,7 +21,7 @@ import {DataStatus, useOwnerData} from './owner-data';
  */
 export function EssayGrowthCard({compact=false}:{compact?:boolean}={}){
  const [tab,setTab]=useState('논술 LAB');
- return <><div className="my-growth-tabs" role="tablist" aria-label="성장 서비스">{['논술 LAB','내신 LAB','수능 LAB'].map(t=><button key={t} role="tab" aria-selected={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div><div role="tabpanel">{tab==='논술 LAB'?<>{!compact&&<EssayGrowthSummary/>}<EssayGrowth compact={compact}/></>:<p className="my-panel my-coming">서비스 준비 중입니다.</p>}</div></>;
+ return <><div className="my-growth-tabs" role="tablist" aria-label="성장 서비스">{['논술 LAB','내신 LAB','수능 LAB'].map(t=><button key={t} role="tab" aria-selected={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div><div role="tabpanel">{tab==='논술 LAB'?<>{!compact&&<EssayGrowthSummary/>}<EssayGrowth compact={compact}/></>:process.env.NEXT_PUBLIC_APP96_QA==="true"?<LearningActions tab={tab}/>:<p className="my-panel my-coming">서비스 준비 중입니다.</p>}</div></>;
 }
 function EssayGrowthSummary() {
  const result = useOwnerData(readEssaySummary);
