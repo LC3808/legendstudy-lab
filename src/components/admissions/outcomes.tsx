@@ -16,9 +16,10 @@ const labels: Record<string, string> = {
   school_grade_cut_90: "내신 90% 컷",
   school_grade_cut_50: "내신 50% 컷",
 };
-type DTO = {
+export type DTO = {
   schema_version: number;
   routes: {
+    university_id: string;
     admission_year: number;
     track: string;
     phase: string;
@@ -50,10 +51,101 @@ type DTO = {
     denominator?: string;
   }[];
 };
+function decodedRows(data: DTO) {
+  return data.metric_rows.map(
+    ([
+      route,
+      key,
+      value,
+      status,
+      source,
+      ,
+      table,
+      row,
+      column,
+      contract,
+      page,
+    ]) => ({
+      route: data.routes[route],
+      key,
+      value,
+      status,
+      source: data.sources[source],
+      contract: data.comparison_contracts?.[contract],
+      page,
+      table,
+      row,
+      column,
+    }),
+  );
+}
+// Official time series are descriptive. Never use this to authorize comparison
+// with personal grades, conversion or prediction. Keep invalid siblings until
+// grouping so a duplicate or withheld year cannot disappear from the check.
+export function publicHistory(data: DTO) {
+  const groups = new Map<string, ReturnType<typeof decodedRows>>();
+  for (const r of decodedRows(data)) {
+    if (
+      !r.route ||
+      !["recruitment_places", "competition_ratio"].includes(r.key)
+    )
+      continue;
+    const {
+      university_id,
+      track,
+      campus,
+      unit,
+      phase,
+      selection_type,
+      applicant_scope,
+    } = r.route;
+    const dimensions = [
+      university_id,
+      track,
+      campus,
+      unit,
+      phase,
+      selection_type,
+      applicant_scope,
+      r.key,
+      data.metric_units[r.key],
+    ];
+    if (!dimensions.every((v) => typeof v === "string" && v.trim())) continue;
+    const identity = JSON.stringify(dimensions);
+    const group = groups.get(identity) ?? [];
+    group.push(r);
+    groups.set(identity, group);
+  }
+  return [...groups.values()]
+    .filter(
+      (g) =>
+        g.length > 1 &&
+        new Set(g.map((r) => r.route.admission_year)).size === g.length &&
+        g.every(
+          (r) =>
+            !!r.source?.url &&
+            Number.isInteger(r.route.admission_year) &&
+            r.route.admission_year > 0 &&
+            r.status === "reported" &&
+            r.value != null &&
+            /^\d+(?:\.\d+)?$/.test(String(r.value)) &&
+            Number.isFinite(Number(r.value)) &&
+            (r.key !== "recruitment_places" ||
+              Number.isSafeInteger(Number(r.value))),
+        ),
+    )
+    .map((g) =>
+      g.sort((a, b) => a.route.admission_year - b.route.admission_year),
+    );
+}
 export function Outcomes({ id }: { id: string }) {
   const { data, status } = useRpc<DTO>("public_outcomes", { p_unit_id: id });
-  const [year, set] = useState("");
   if (!data) return status;
+  return <PublishedOutcomes key={id} data={data} />;
+}
+export function PublishedOutcomes({ data }: { data: DTO }) {
+  const [year, set] = useState("");
+  const [series, show] = useState(0);
   if (![2, 3].includes(data.schema_version) || !data.metric_rows?.length)
     return (
       <section>
@@ -64,71 +156,14 @@ export function Outcomes({ id }: { id: string }) {
   const years = [...new Set(data.routes.map((x) => x.admission_year))].sort(
     (a, b) => b - a,
   );
-  const rows = data.metric_rows
-    .map(
-      ([
-        route,
-        key,
-        value,
-        status,
-        source,
-        ,
-        table,
-        row,
-        column,
-        contract,
-        page,
-      ]) => ({
-        route: data.routes[route],
-        key,
-        value,
-        status,
-        source: data.sources[source],
-        contract: data.comparison_contracts?.[contract],
-        page,
-        table,
-        row,
-        column,
-      }),
-    )
-    .filter((x) => x.route && x.source);
-  const groups = new Map<string, typeof rows>();
-  for (const r of rows) {
-    if (
-      !r.contract?.comparison_allowed ||
-      !r.contract.rule_revision_id ||
-      !r.contract.population?.kind ||
-      !r.contract.denominator ||
-      !r.contract.grade_regime ||
-      r.status !== "reported" ||
-      r.value == null ||
-      !Number.isFinite(Number(r.value))
-    )
-      continue;
-    const { track, campus, unit, phase, selection_type, applicant_scope } =
-      r.route;
-    const identity = JSON.stringify([
-      track,
-      campus,
-      unit,
-      phase,
-      selection_type,
-      applicant_scope,
-      r.key,
-      r.contract,
-    ]);
-    groups.set(identity, [...(groups.get(identity) || []), r]);
-  }
-  const graphs = [...groups.values()].filter(
-    (g) =>
-      g.length > 1 &&
-      new Set(g.map((x) => x.route.admission_year)).size === g.length,
-  );
+  const rows = decodedRows(data).filter((r) => r.route && r.source);
+  const graphs = publicHistory(data);
+  const g = graphs[series] ?? graphs[0];
   return (
     <section>
       <h2>공개 입결</h2>
       <label>
-        입결 학년도
+        표에 표시할 학년도
         <select value={year} onChange={(e) => set(e.target.value)}>
           <option value="">전체</option>
           {years.map((y) => (
@@ -137,7 +172,7 @@ export function Outcomes({ id }: { id: string }) {
         </select>
       </label>
       <p>
-        5등급과 9등급, 산출 기준 또는 대상이 다른 지표는 직접 비교하지 않습니다.
+        모집인원과 경쟁률은 공식 발표 이력입니다. 개인 성적과 비교하지 않습니다.
       </p>
       {!graphs.length && (
         <p>
@@ -145,24 +180,48 @@ export function Outcomes({ id }: { id: string }) {
           않습니다.
         </p>
       )}
-      {graphs.map((g, i) => (
-        <figure key={i}>
+      {g && (
+        <figure className="ac-series">
+          <label>
+            발표 이력 선택
+            <select
+              value={series}
+              onChange={(e) => show(Number(e.target.value))}
+            >
+              {graphs.map(([x], index) => (
+                <option key={index} value={index}>
+                  {x.route.track} · {labels[x.key]}
+                </option>
+              ))}
+            </select>
+          </label>
           <figcaption>
-            {g[0].route.track} · {labels[g[0].key]}
+            {g[0].route.unit} · {g[0].route.track} · {labels[g[0].key]}
           </figcaption>
           {g.map((x) => (
             <div key={x.route.admission_year}>
-              {x.route.admission_year}{" "}
-              <meter
-                min={0}
-                max={Math.max(1, ...g.map((z) => Number(z.value)))}
-                value={Number(x.value)}
-              />{" "}
+              <button
+                type="button"
+                aria-pressed={year === String(x.route.admission_year)}
+                onClick={() => set(String(x.route.admission_year))}
+              >
+                {x.route.admission_year}년 표 보기
+              </button>{" "}
+              <span className="ac-series-bar" aria-hidden>
+                <i
+                  style={{
+                    width:
+                      (100 * Number(x.value)) /
+                        Math.max(1, ...g.map((z) => Number(z.value))) +
+                      "%",
+                  }}
+                />
+              </span>
               {x.value} {data.metric_units[x.key]}
             </div>
           ))}
         </figure>
-      ))}
+      )}
       <table>
         <caption>전형별 공식 지표</caption>
         <thead>

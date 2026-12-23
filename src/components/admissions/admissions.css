@@ -283,3 +283,30 @@
 .ac :is(button, a) {
   overflow-wrap: anywhere;
 }
+.ac .ac-series {
+  margin: 16px 0;
+  border: 1px solid #a6b4c7;
+  border-radius: 14px;
+  padding: clamp(12px, 2vw, 24px);
+  background: #fff;
+}
+.ac .ac-series label { display: grid; justify-content: stretch; }
+.ac .ac-series figcaption { margin-block: 16px; font-weight: 700; }
+.ac .ac-series > div {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(2rem, 1fr) minmax(0, 5rem);
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ac .ac-series-bar {
+  background: #eff6ff;
+  overflow: hidden;
+  border-radius: 6px;
+  height: 18px;
+}
+.ac .ac-series-bar i { display: block; height: 100%; background: #2563eb; }
+@media (prefers-reduced-motion: no-preference) {
+  .ac .ac-series-bar i { transition: width 180ms ease; }
+}

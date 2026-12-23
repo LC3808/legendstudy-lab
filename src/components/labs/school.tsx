@@ -1,3 +1,4 @@
+import { GradeExplorer, personalQA } from "./personal";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { Load, Tabs, useAction, type View } from "./student";
@@ -20,7 +21,7 @@ type Values = Fields & {
   rank_grade?: number;
   achievement?: string;
 };
-type Course = {
+export type Course = {
   context: Context;
   id: string;
   revision: number;
@@ -49,6 +50,10 @@ export function School({ api, page, params }: View) {
   );
   const metrics = useCallback(
     () => api.rpc<Metric[]>("internal_grade_metrics"),
+    [api],
+  );
+  const courses = useCallback(
+    () => api.rpc<Course[]>("internal_grade_list"),
     [api],
   );
   const grades = useCallback(async () => {
@@ -99,6 +104,11 @@ export function School({ api, page, params }: View) {
               {caps.grades && (
                 <Load read={metrics}>
                   {(rows) => <Metrics rows={rows} home={!page} />}
+                </Load>
+              )}
+              {personalQA && caps.grades && page === "metrics" && (
+                <Load read={courses}>
+                  {(rows) => <GradeExplorer courses={rows} />}
                 </Load>
               )}
               {!page && (

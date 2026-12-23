@@ -1,4 +1,5 @@
 'use client';
+import {useState} from 'react';
 import {DataStatus, useOwnerData} from './owner-data';
 import {readStudy, studyDuration, type StudySummary} from '@/lib/my/foundation';
 
@@ -28,9 +29,12 @@ function dayLabel(date: string, isToday: boolean) {
 export type StudyDay = {date: string; milliseconds: number};
 
 /** 7-day bar chart (oldest → today) with a 7-day average line + an accessible table. */
-export function StudyBars({days}: {days: StudyDay[]}) {
+export function StudyBars({days, interactive = false}: {days: StudyDay[]; interactive?: boolean}) {
+  const [table, setTable] = useState(false);
+  const [selected, choose] = useState("");
   if (days.length === 0) return null;
   const last = days.length - 1;
+  const detail = days.find(d => d.date === selected) ?? days[last];
   const average = Math.round(days.reduce((sum, x) => sum + x.milliseconds, 0) / days.length);
   const highest = Math.max(...days.map((x) => x.milliseconds));
   const scale = Math.max(highest, average, 1);
@@ -42,6 +46,8 @@ export function StudyBars({days}: {days: StudyDay[]}) {
   const avgY = yOf(average);
   return (
     <figure className="my-study__chart">
+      {interactive && <button type="button" style={{minHeight:48}} onClick={()=>setTable(!table)}>{table?"그래프 보기":"표 보기"}</button>}
+      {!table && <div style={{position:"relative"}}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
            aria-label={`최근 7일 학습시간 막대그래프. 7일 평균 ${studyDuration(average)}, 7일 최고 ${studyDuration(highest)}.`}>
         <line className="my-study__avg" x1={padX} x2={W - padX} y1={avgY} y2={avgY} />
@@ -61,8 +67,14 @@ export function StudyBars({days}: {days: StudyDay[]}) {
           <span key={day.date} className={i === last ? 'is-today' : ''}>{dayLabel(day.date, i === last)}</span>
         ))}
       </div>
-      <figcaption className="my-study__caption">막대 = 일별 학습시간 · 점선 = 7일 평균 {studyDuration(average)}</figcaption>
-      <table className="sr-only">
+      {interactive && <div style={{position:"absolute",inset:0,display:"grid",gridTemplateColumns:"repeat(7,1fr)"}}>
+        {days.map(day=><button type="button" key={day.date} aria-label={day.date+" 학습시간"} aria-pressed={detail.date===day.date}
+          style={{background:detail.date===day.date?"rgba(37,99,235,0.10)":"transparent",border:0,minWidth:0,padding:0}}
+          onClick={()=>choose(day.date)} />)}
+      </div>}
+      </div>}
+      {interactive && <p aria-live="polite">{detail.date} · {studyDuration(detail.milliseconds)} · 최근 7일 중 {days.filter(d=>d.milliseconds>0).length}일 학습</p>}
+      <table className={table ? undefined : "sr-only"}>
         <caption>최근 7일 일별 학습시간</caption>
         <thead><tr><th scope="col">날짜</th><th scope="col">학습시간</th></tr></thead>
         <tbody>
@@ -71,6 +83,7 @@ export function StudyBars({days}: {days: StudyDay[]}) {
           ))}
         </tbody>
       </table>
+      {!table && <figcaption className="my-study__caption">막대 = 일별 학습시간 · 점선 = 7일 평균 {studyDuration(average)}</figcaption>}
     </figure>
   );
 }
@@ -95,7 +108,7 @@ function StudyDashboard({d, reload}: {d: StudySummary; reload: () => void}) {
           <p className="my-study__empty-sub">앱에서 공부를 완료하면 최근 7일 기록이 여기에 쌓입니다.</p>
         </div>
       ) : (
-        <StudyBars days={days} />
+        <StudyBars days={days} interactive={process.env.NEXT_PUBLIC_APP96_QA === "true"} />
       )}
       <p className="my-study__note">한국 시간 기준 · 앱에서 완료하고 동기화한 기록입니다.</p>
       <button className="text-link" onClick={reload}>새로고침</button>

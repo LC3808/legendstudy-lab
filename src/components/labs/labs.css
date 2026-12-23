@@ -280,3 +280,32 @@
     gap: 10px;
   }
 }
+.student-lab .analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr));
+  gap: 12px;
+  margin-block: 16px;
+}
+.student-lab .analysis-grid button {
+  display: block;
+  white-space: normal;
+  min-height: 48px;
+  text-align: left;
+}
+.student-lab .analysis-meter {
+  display: flex;
+  height: 12px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #dce4ef;
+  margin-block: 10px;
+}
+.student-lab .analysis-meter i { background: #2563eb; }
+.student-lab .analysis-meter i:nth-child(2) { background: #b54324; }
+.student-lab .analysis-meter i:nth-child(3) { background: #58677c; }
+.student-lab button[data-result] { min-height: 48px; }
+.student-lab button[data-result="miss"] { color: #9e351a; background: #fff2ea; }
+.student-lab button[data-result="blank"] { color: #35455e; background: #edf1f6; }
+@media (prefers-reduced-motion: no-preference) {
+  .student-lab .analysis-meter i { transition: width 180ms ease; }
+}

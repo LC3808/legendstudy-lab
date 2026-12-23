@@ -1,3 +1,4 @@
+import { LossExplorer, personalQA } from "./personal";
 import { useRouter } from "next/navigation";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { MaterialPdfViewer } from "../materials/pdf-viewer";
@@ -17,7 +18,8 @@ type Question = {
   answer_type: "multiple_choice" | "numeric";
   points: number;
 };
-type Answer = {
+export type Answer = {
+  awarded_points: number;
   question_number: number;
   submitted_answer: number | null;
   points_snapshot: number;
@@ -26,7 +28,7 @@ type Answer = {
   all_credit_snapshot: boolean;
   is_correct: boolean;
 };
-type Attempt = {
+export type Attempt = {
   id: string;
   user_id: string;
   raw_score: number;
@@ -343,6 +345,7 @@ function Sheet({
 export function Results({ api, params }: View) {
   const id = params.get("attempt"),
     [filter, change] = useState("전체");
+  const [selected, pick] = useState<number[] | null>(null);
   const read = useCallback(async () => {
     const [r, rows] = await Promise.all([
       api.rpc<Attempt>("fetch_own_mock_attempt", { p_attempt_id: id }),
@@ -366,7 +369,7 @@ export function Results({ api, params }: View) {
     return { r, row: rows[0] };
   }, [id, api]);
   const state = (a: Answer) =>
-    a.submitted_answer == null ? "미응답" : a.is_correct ? "정답" : "오답";
+    a.is_correct ? "정답" : a.submitted_answer == null ? "미응답" : "오답";
   return (
     <Load read={read}>
       {({ r, row }) => (
@@ -376,7 +379,9 @@ export function Results({ api, params }: View) {
               {row.exam_title} · {row.subject_label}
             </h2>
             <h3 className="exam-values">
-              <span>{r.raw_score} / {r.max_score}점</span>
+              <span>
+                {r.raw_score} / {r.max_score}점
+              </span>
               <span>{grade(row)}</span>
             </h3>
             <p>
@@ -406,14 +411,32 @@ export function Results({ api, params }: View) {
               </a>
             </div>
           </article>
+          {personalQA && (
+            <LossExplorer
+              attempt={r}
+              select={(rows, label) => {
+                pick(
+                  label === "전체" ? null : rows.map((a) => a.question_number),
+                );
+                change(label);
+                document.getElementById("selected-answers")?.focus();
+              }}
+            />
+          )}
           <article>
-            <h2>문항별 결과</h2>
+            <h2 id="selected-answers" tabIndex={-1}>
+              문항별 결과 · {filter}
+              {selected && " (" + selected.length + "개)"}
+            </h2>
             <div className="bar">
               {["전체", "정답", "오답", "미응답"].map((k) => (
                 <button
                   key={k}
                   aria-pressed={filter === k}
-                  onClick={() => change(k)}
+                  onClick={() => {
+                    pick(null);
+                    change(k);
+                  }}
                 >
                   {k}{" "}
                   {
@@ -424,7 +447,11 @@ export function Results({ api, params }: View) {
               ))}
             </div>
             {r.answers
-              .filter((a) => filter === "전체" || state(a) === filter)
+              .filter((a) =>
+                selected
+                  ? selected.includes(a.question_number)
+                  : filter === "전체" || state(a) === filter,
+              )
               .map((a) => (
                 <div className="row" key={a.question_number}>
                   <b className="grow">
