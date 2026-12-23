@@ -10,7 +10,17 @@ import type { API } from "./core";
 import { Pdf } from "./exam-pdf";
 import "./topic-practice.css";
 
+const actions = { A: "start", B: "start_b", C: "start_c" } as const;
+type Tier = keyof typeof actions;
+function purpose(row: { purpose?: string }) {
+  return row.purpose?.trim() || "같은 유형 더 풀기";
+}
+
 type Question = {
+  tier?: Tier;
+  purpose?: string;
+  paper_subject_id?: string;
+  solution_subject_id?: string;
   question_id: string;
   number: number;
   verified: boolean;
@@ -48,6 +58,7 @@ type Event = { at: string; correct: boolean; related: boolean };
 type Item = Question & {
   current: boolean | null;
   related: (Question & { fresh: boolean })[];
+  alternatives?: Partial<Record<"B" | "C", Question[]>>;
   practice: Event[];
 };
 type Growth = {
@@ -61,6 +72,8 @@ type Growth = {
   untried: string[];
 };
 type Series = {
+  tier?: Tier;
+  purpose?: string;
   id: string;
   origin: string;
   questions: Question[];
@@ -114,6 +127,7 @@ const pinOk = (id: string, hash: string) => !!id && /^[a-f0-9]{64}$/.test(hash);
 function verified(data: Topics, q: Question) {
   return (
     q.verified === true &&
+    !q.variant?.includes("짝수형") &&
     q.subject === data.subject &&
     q.curriculum === data.curriculum &&
     q.question_id &&
@@ -168,7 +182,13 @@ function canPractice(q: Question) {
     !(q.subject === "영어" && q.domain?.includes("듣기"))
   );
 }
-function linked(data: Topics, item: Item, q: Question) {
+function linked(data: Topics, item: Item, q: Question, tier: Tier) {
+  if ((q.tier ?? "A") !== tier) return false;
+  if (
+    tier !== "A" &&
+    (!q.purpose?.trim() || !q.reason?.trim() || q.exam_id === item.exam_id)
+  )
+    return false;
   return (
     verified(data, q) &&
     canPractice(item) &&
@@ -177,7 +197,7 @@ function linked(data: Topics, item: Item, q: Question) {
     q.answer_key_version_id !== item.answer_key_version_id &&
     q.question_id !== item.question_id &&
     !!q.item_type &&
-    q.item_type === item.item_type &&
+    (tier !== "A" || q.item_type === item.item_type) &&
     (!!q.reason?.trim() ||
       (!!q.unit &&
         q.unit === item.unit &&
@@ -185,8 +205,27 @@ function linked(data: Topics, item: Item, q: Question) {
   );
 }
 
+function options(data: Topics, item: Item) {
+  const seen = new Set<string>();
+  return (["A", "B", "C"] as const).flatMap((tier) => {
+    const source =
+      tier === "A" ? item.related : (item.alternatives?.[tier] ?? []);
+    const questions = source
+      .filter((q) => {
+        if (!linked(data, item, q, tier) || seen.has(q.question_id))
+          return false;
+        seen.add(q.question_id);
+        return true;
+      })
+      .slice(0, 5);
+    return questions.length ? [{ tier, questions }] : [];
+  });
+}
+
 function validSet(data: Topics, origin: Item, set: Series) {
+  const tier = set.tier ?? "A";
   return (
+    Object.hasOwn(actions, tier) &&
     !!set.id &&
     set.origin === origin.question_id &&
     [3, 5].includes(set.questions.length) &&
@@ -198,7 +237,11 @@ function validSet(data: Topics, origin: Item, set: Series) {
     set.hits <= set.done &&
     new Set(set.questions.map((q) => q.question_id)).size ===
       set.questions.length &&
-    set.questions.every((q) => linked(data, origin, q))
+    set.questions.every(
+      (q) =>
+        linked(data, origin, q, tier) &&
+        (tier === "A" || q.purpose === set.purpose),
+    )
   );
 }
 
@@ -363,7 +406,6 @@ function Analysis({
     choose(stamp(data.groups.find((g) => g.axis === name)!));
     pick("");
   };
-  const suggestions = item.related.filter((q) => linked(data, item, q));
   const ongoing = (data.sets ?? []).filter(
     (s) =>
       s.done < s.questions.length && missed.some((o) => validSet(data, o, s)),
@@ -417,7 +459,7 @@ function Analysis({
               }}
             >
               {byId.get(s.origin)!.number}번 연계 · {s.done}/
-              {s.questions.length} 이어 풀기
+              {s.questions.length} 이어 풀기 · {purpose(s)}
             </button>
           ))}
         </div>
@@ -600,7 +642,8 @@ function Analysis({
             data={data}
             attempt={attempt}
             origin={item}
-            count={suggestions.length}
+            visible={task?.origin !== item.question_id}
+            single={(q) => practice(item, q)}
             refresh={refresh}
             launch={(s) => practice(item, s.questions[s.done], s)}
           />
@@ -610,28 +653,6 @@ function Analysis({
             문제 선택으로 돌아가기
           </button>
         )}
-        {task?.origin !== item.question_id &&
-          item.current === false &&
-          suggestions.map((q) => (
-            <div key={q.question_id} className="m9-related">
-              <p>
-                {q.title} · {q.number}번<br />
-                {q.reason
-                  ? "같은 학습 내용 · " +
-                    [...new Set(q.reason.split(" · "))].join(" · ")
-                  : "같은 단원·유형에서 " +
-                    q.concepts
-                      ?.filter((c) => item.concepts?.includes(c))
-                      .join(", ") +
-                    " 개념을 연습해요."}{" "}
-                <br />
-                {q.fresh ? "아직 풀지 않은 문제예요." : "전에 풀어본 문제예요."}
-              </p>
-              <button onClick={() => practice(item, q)}>
-                연계 문제 더 풀기
-              </button>
-            </div>
-          ))}
         {task && task.origin === item.question_id && (
           <Practice
             key={[
@@ -693,44 +714,54 @@ function SetActions({
   api,
   attempt,
   origin,
-  count,
+  visible,
+  single,
   data,
   launch,
   refresh,
 }: Context & {
   origin: Item;
-  count: number;
+  visible: boolean;
+  single: (q: Question) => void;
   data: Topics;
   launch: (s: Series) => void;
   refresh: () => void;
 }) {
   const [error, fail] = useState(false),
     [busy, wait] = useState(false);
-  const request = useRef<{ size: number; id: string } | undefined>(undefined);
+  const [selection, choose] = useState<Tier>("A");
+  const requests = useRef(new Map<string, string>());
+  const choices = options(data, origin);
+  const selected = choices.find((c) => c.tier === selection) ?? choices[0];
+  const tier = selected?.tier;
+  const suggestions = selected?.questions ?? [];
+  const count = suggestions.length;
   const sets = (data.sets ?? []).filter((s) => validSet(data, origin, s));
   async function begin(size: number) {
-    if (busy || count < size) return;
+    if (!tier || busy || count < size) return;
     wait(true);
     fail(false);
     try {
-      if (request.current?.size !== size)
-        request.current = { size, id: crypto.randomUUID() };
+      const key = tier + size;
+      const id = requests.current.get(key) ?? crypto.randomUUID();
+      requests.current.set(key, id);
       const s = await api.rpc<Series>("app96_m9_session", {
         p_owner: api.owner,
         p_attempt: attempt,
         p_revision: data.revision,
         p_origin: origin.question_id,
-        p_action: "start",
-        p_request: request.current.id,
+        p_action: actions[tier],
+        p_request: id,
         p_size: size,
       });
       if (
         !validSet(data, origin, s) ||
+        (s.tier ?? "A") !== tier ||
         s.questions.length !== size ||
         s.done >= size
       )
         throw Error();
-      request.current = undefined;
+      requests.current.delete(key);
       launch(s);
       refresh();
     } catch {
@@ -741,13 +772,36 @@ function SetActions({
   }
   return (
     <>
-      {count >= 3 && (
+      {visible && count > 0 && (
+        <>
+          <strong>연습 목적</strong>
+          <div className="bar" role="group" aria-label="연습 목적">
+            {choices.map((choice) => (
+              <button
+                key={choice.tier}
+                disabled={busy}
+                aria-pressed={choice.tier === tier}
+                onClick={() => {
+                  choose(choice.tier);
+                  fail(false);
+                }}
+              >
+                {purpose(choice.questions[0])} · {choice.questions.length}문항
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {visible && count >= 3 && (
         <div className="bar">
           {[3, 5]
             .filter((size) => size <= count)
             .map((size) => {
               const ongoing = sets.find(
-                (s) => s.done < size && s.questions.length === size,
+                (s) =>
+                  (s.tier ?? "A") === tier &&
+                  s.done < size &&
+                  s.questions.length === size,
               );
               return (
                 <button
@@ -764,11 +818,30 @@ function SetActions({
             })}
         </div>
       )}
+      {visible &&
+        suggestions.map((q) => (
+          <div key={q.question_id} className="m9-related">
+            <p>
+              {q.title} · {q.number}번<br />
+              {q.reason
+                ? [...new Set(q.reason.split(" · "))].join(" · ")
+                : "같은 단원·유형에서 " +
+                  q.concepts
+                    ?.filter((c) => origin.concepts?.includes(c))
+                    .join(", ") +
+                  " 개념을 연습해요."}{" "}
+              <br />
+              {q.fresh ? "아직 풀지 않은 문제예요." : "전에 풀어본 문제예요."}
+            </p>
+            <button onClick={() => single(q)}>연계 문제 더 풀기</button>
+          </div>
+        ))}
       {sets.map(
         (s) =>
           s.done === s.questions.length && (
             <p key={s.id}>
-              연계 {s.done}문항 완료 · 정답 {s.hits}문항 · 감점 {s.loss}점
+              {purpose(s)} · 연계 {s.done}문항 완료 · 정답 {s.hits}문항 · 감점{" "}
+              {s.loss}점
             </p>
           ),
       )}
@@ -802,7 +875,10 @@ function Practice({
 }) {
   const [view, show] = useState<"paper" | "solution">("paper");
   const [verifiedPaper, verify] = useState(false);
-  const [jump, go] = useState(q.passage_page ?? q.paper_page ?? 1);
+  const [jump, go] = useState({
+    page: q.passage_page ?? q.paper_page ?? 1,
+    passage: !!q.passage_page,
+  });
   const opened = useRef(new Set<string>());
   const missed = origin.current === false;
   const ready = useCallback(
@@ -880,11 +956,14 @@ function Practice({
         (series &&
           (!result.set ||
             result.set.id !== series.id ||
+            (result.set.tier ?? "A") !== (series.tier ?? "A") ||
             result.set.origin !== origin.question_id ||
             result.set.done !== series.done + 1 ||
             result.set.questions.length !== series.questions.length ||
             !series.questions.every(
-              (q, i) => q.question_id === result.set?.questions[i].question_id,
+              (q, i) =>
+                q.question_id === result.set?.questions[i].question_id &&
+                (q.tier ?? "A") === (result.set?.questions[i].tier ?? "A"),
             ))) ||
         result.answer !== Number(answer) ||
         result.related !== related ||
@@ -908,9 +987,15 @@ function Practice({
   const shared = grade?.set?.questions
     .slice(grade.set.done)
     .some((other) => other.solution_id === q.solution_id);
-  const page = view === "solution" ? q.solution_page : jump;
+  const page = view === "solution" ? q.solution_page : jump.page;
   return (
     <section className="m9-task" ref={heading} tabIndex={-1}>
+      {related && (
+        <p>
+          <strong>{purpose(q)}</strong>
+          {q.reason && <> · {q.reason}</>}
+        </p>
+      )}
       {series && (
         <div>
           <strong>
@@ -967,25 +1052,26 @@ function Practice({
           ))}
         </div>
       )}
-      {view === "paper" &&
-        q.passage_page &&
-        q.paper_page &&
-        q.paper_page !== q.passage_page && (
-          <div className="bar">
-            <button onClick={() => go(q.passage_page!)}>
-              공유 지문 {q.passage_page}쪽
-            </button>
-            <button onClick={() => go(q.paper_page!)}>
-              {q.number}번 문제 {q.paper_page}쪽
-            </button>
-          </div>
-        )}
+      {view === "paper" && q.passage_page && q.paper_page && (
+        <div className="bar">
+          <button onClick={() => go({ page: q.passage_page!, passage: true })}>
+            공유 지문 {q.passage_page}쪽
+          </button>
+          <button onClick={() => go({ page: q.paper_page!, passage: false })}>
+            {q.number}번 문제 {q.paper_page}쪽
+          </button>
+        </div>
+      )}
       <Pdf
         key={view}
+        jump={view === "paper" ? jump : undefined}
         memory={memory}
         api={api}
         exam={q.exam_id}
-        subject={q.exam_subject_id}
+        subject={
+          (view === "paper" ? q.paper_subject_id : q.solution_subject_id) ??
+          q.exam_subject_id
+        }
         explanation={view === "solution"}
         pin={{
           id: view === "paper" ? q.paper_id : q.solution_id,

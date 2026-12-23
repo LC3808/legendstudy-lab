@@ -162,7 +162,7 @@ if (file && paths) {
   });
 }
 
-async function sample(duplicate = false, blocked = false) {
+async function sample(duplicate = false, blocked = false, mixed = false) {
   const bytes = Buffer.from("%PDF-synthetic");
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal(
@@ -201,6 +201,24 @@ async function sample(duplicate = false, blocked = false) {
     passage_page: 2,
     answer_type: i === 0 ? "numeric" : "multiple_choice",
   }));
+  const pool = (tier: "B" | "C") =>
+    questions.slice(0, tier === "B" ? 3 : 5).map((q) => ({
+      ...q,
+      tier,
+      question_id: tier + q.question_id,
+      exam_id: "other",
+      item_type: "시어 이해",
+      paper_subject_id: "bound-paper",
+      solution_subject_id: "bound-solution",
+      purpose:
+        tier === "B"
+          ? "같은 갈래의 다른 표현 연습"
+          : "다른 갈래에서 공통 표현 연습",
+      reason:
+        tier === "B"
+          ? "현대시에서 시어의 의미를 찾아요."
+          : "고전시가에서도 화자의 태도를 찾아요.",
+    }));
   const first = {
     ...target,
     question_id: "origin",
@@ -209,6 +227,17 @@ async function sample(duplicate = false, blocked = false) {
     current: false,
     requires_audio: blocked,
     related: questions,
+    alternatives: {
+      B: [
+        ...pool("B"),
+        ...pool("B"),
+        ...pool("C"),
+        { ...pool("B")[0], question_id: "hidden", reason: "" },
+        { ...pool("B")[0], question_id: "hidden2", variant: "짝수형" },
+        { ...pool("B")[0], question_id: "hidden3", curriculum: "2022" },
+      ],
+      C: pool("C"),
+    },
     practice: [],
   };
   const group = {
@@ -262,6 +291,19 @@ async function sample(duplicate = false, blocked = false) {
   const rpc = vi.fn(async (name: string, p: Record<string, unknown>) => {
     if (name === "app96_m9_pdf_allowed") return true;
     if (name === "app96_m9") return { ...data };
+    if (p.p_action === "start_b" || p.p_action === "start_c") {
+      const tier = p.p_action === "start_b" ? "B" : "C";
+      const questions = pool(tier);
+      if (mixed) questions[0] = pool(tier === "B" ? "C" : "B")[0];
+      const result = {
+        ...set,
+        tier,
+        questions,
+        purpose: pool(tier)[0].purpose,
+      };
+      data.sets = [result];
+      return result;
+    }
     if (p.p_action === "start") {
       const result = {
         ...set,
@@ -292,7 +334,13 @@ async function sample(duplicate = false, blocked = false) {
       { id: "paper", title: "시험지.pdf" },
       { id: "solution", title: "해설.pdf" },
     ],
-    eq() {
+    eq(key: string, value: string) {
+      if (
+        key === "exam_subject_id" &&
+        data.sets.some((s) => (s as { tier?: string }).tier)
+      ) {
+        expect(value).toBe("bound-paper");
+      }
       return this;
     },
   };
@@ -388,4 +436,35 @@ it("supports dynamic axes, growth, passage, numeric submissions and resuming a s
   expect(fetch).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByText(/세트 완료 · 연습 결과/));
   expect(screen.getByText(/연계 5문항 완료/)).toBeVisible();
+});
+
+it.each([
+  ["같은 갈래의 다른 표현 연습", 3, "start_b"],
+  ["다른 갈래에서 공통 표현 연습", 5, "start_c"],
+] as const)(
+  "selects a separate, verified set for %s",
+  async (label, size, action) => {
+    const rpc = await sample();
+    fireEvent.click(screen.getByText(label + " · " + size + "문항"));
+    expect(screen.getAllByText("연계 문제 더 풀기")).toHaveLength(size);
+    if (size === 3) expect(screen.queryByText("5문항 맞춤 세트")).toBeNull();
+    fireEvent.click(screen.getByText(size + "문항 맞춤 세트"));
+    await screen.findByText("확인 2");
+    expect(screen.getByText(label)).toBeVisible();
+    expect(rpc).toHaveBeenCalledWith(
+      "app96_m9_session",
+      expect.objectContaining({ p_action: action, p_size: size }),
+    );
+    fireEvent.click(screen.getByText("문제 선택으로 돌아가기"));
+    fireEvent.click(screen.getByText(new RegExp("이어 풀기 · " + label)));
+    await screen.findByText("확인 2");
+    expect(screen.getByText(label)).toBeVisible();
+  },
+);
+it("blocks cross-purpose responses", async () => {
+  await sample(false, false, true);
+  fireEvent.click(screen.getByText("같은 갈래의 다른 표현 연습 · 3문항"));
+  fireEvent.click(screen.getByText("3문항 맞춤 세트"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByText("연습 채점하기")).toBeNull();
 });

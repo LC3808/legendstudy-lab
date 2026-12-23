@@ -10,6 +10,7 @@ export function Pdf({
   pin,
   onVerified,
   memory,
+  jump,
 }: {
   api: API;
   exam: string;
@@ -25,6 +26,7 @@ export function Pdf({
   };
   onVerified?: (page: number) => void;
   memory?: Map<string, Uint8Array>;
+  jump?: { passage: boolean };
 }) {
   const idPin = pin?.id,
     digest = pin?.digest;
@@ -94,6 +96,7 @@ export function Pdf({
     <MaterialPdfViewer
       load={load}
       jumpPage={pin?.page}
+      jump={jump}
       anchor={anchor}
       onRendered={onVerified}
       positionKey={[
