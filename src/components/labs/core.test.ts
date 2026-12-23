@@ -126,3 +126,28 @@ describe("LAB contracts", () => {
     }
   });
 });
+
+describe("private QA exam PDF origin",()=>{
+ const host='https://internal.example.org';
+ const id="01234567-89ab-cdef-0123-456789abcdef";
+ const env={MATH_SUPABASE_URL:legendStudySupabaseUrl,MATH_SUPABASE_PUBLISHABLE_KEY:"test",M9_QA_PDF_ORIGIN:host};
+ const request=(url=host,origin=host)=>new Request(url+'/api/materials/exam-paper',{method:"POST",headers:{origin,Authorization:'Bearer test'},body:JSON.stringify({id})});
+ it('rejects cross-origin and disabled previews',async()=>{
+  expect((await onRequestPost({request:request("https://lab.legendstudy.com"),env})).status).toBe(403);
+  expect((await onRequestPost({request:request(host,"https://lab.legendstudy.com"),env})).status).toBe(403);
+  expect((await onRequestPost({request:request(),env:{...env,M9_QA_PDF_ORIGIN:undefined}})).status).toBe(403);
+ });
+ it.each([true,false])("requires the authenticated QA allowlist and active resource, allowed %s",async allowed=>{
+  const mock=vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json(allowed)).mockResolvedValueOnce(Response.json([{id}]))
+    .mockResolvedValueOnce(Response.json({status:"resolved",kind:"pdf",resource_id:id,target:"https://blog.kakaocdn.net/dna/a/b/test.pdf"}))
+    .mockResolvedValueOnce(new Response("%PDF-test"));
+  try{
+    const result=await onRequestPost({request:request(),env});
+    expect(mock).toHaveBeenNthCalledWith(2,legendStudySupabaseUrl+"/rest/v1/rpc/app96_m9_pdf_allowed",expect.objectContaining({body:JSON.stringify({p_resource:id}),headers:expect.objectContaining({Authorization:"Bearer test"})}));
+    expect(result.status).toBe(allowed?200:403);
+    expect(result.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(mock).toHaveBeenCalledTimes(allowed?5:2);
+  }finally{mock.mockRestore()}
+ });
+});

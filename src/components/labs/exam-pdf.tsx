@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { API } from "./core";
 import { MaterialPdfViewer } from "../materials/pdf-viewer";
 import { hashPdf } from "@/lib/materials/pdf";
@@ -9,16 +9,31 @@ export function Pdf({
   explanation = false,
   pin,
   onVerified,
+  memory,
 }: {
   api: API;
   exam: string;
   subject: string;
   explanation?: boolean;
-  pin?: { id: string; digest: string; page: number; question: string };
-  onVerified?: () => void;
+  pin?: {
+    id: string;
+    digest: string;
+    page: number;
+    question: string;
+    anchorPage?: number;
+    box?: number[];
+  };
+  onVerified?: (page: number) => void;
+  memory?: Map<string, Uint8Array>;
 }) {
   const idPin = pin?.id,
     digest = pin?.digest;
+  const fixedPage = pin?.anchorPage,
+    box = pin?.box;
+  const anchor = useMemo(
+    () => (fixedPage ? { page: fixedPage, box } : undefined),
+    [fixedPage, box],
+  );
   const load = useCallback(async () => {
     const { data, error } = await api.client
       .from("resources")
@@ -39,6 +54,17 @@ export function Pdf({
     const token = (await api.client.auth.getSession()).data.session
       ?.access_token;
     if (!token) throw Error();
+    // Two entries per mounted practice panel. Reauthorize even an in-memory hit.
+    const key = [api.owner, id, digest].join(":");
+    const cached = memory?.get(key);
+    if (cached) {
+      if (
+        (await api.rpc<boolean>("app96_m9_pdf_allowed", { p_resource: id })) !==
+        true
+      )
+        throw Error("PDF_DENIED");
+      return cached;
+    }
     const response = await fetch("/api/materials/exam-paper", {
       method: "POST",
       headers: {
@@ -54,14 +80,22 @@ export function Pdf({
     if (idPin !== undefined) {
       if (actual !== digest) throw Error("PDF_CHANGED");
       await api.check();
-      onVerified?.();
+      if (memory) {
+        for (const old of memory.keys()) {
+          if (memory.size < 2) break;
+          memory.delete(old);
+        }
+        memory.set(key, bytes);
+      }
     }
     return bytes;
-  }, [api, exam, subject, explanation, idPin, digest, onVerified]);
+  }, [api, exam, subject, explanation, idPin, digest, memory]);
   return (
     <MaterialPdfViewer
       load={load}
       jumpPage={pin?.page}
+      anchor={anchor}
+      onRendered={onVerified}
       positionKey={[
         "lab",
         api.owner,

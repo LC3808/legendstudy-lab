@@ -12,17 +12,22 @@ vi.mock("../materials/pdf-viewer", async () => {
     MaterialPdfViewer: function Viewer({
       load,
       jumpPage,
+      onRendered,
     }: {
       load: () => Promise<Uint8Array>;
       jumpPage: number;
+      onRendered: (page: number) => void;
     }) {
       const [label, set] = useState("");
       useEffect(() => {
         load().then(
-          () => set("확인 " + jumpPage),
+          () => {
+            onRendered(jumpPage);
+            set("확인 " + jumpPage);
+          },
           () => set("차단"),
         );
-      }, [load, jumpPage]);
+      }, [load, jumpPage, onRendered]);
       return <span>{label}</span>;
     },
   };
@@ -73,6 +78,7 @@ if (file && paths) {
     let retried = false;
     const rpc = vi.fn(
       async (_name: string, params: Record<string, unknown>) => {
+        if (_name === "app96_m9_session") return {};
         if (!params.p_request) return data;
         if (!retried) {
           retried = true;
@@ -121,7 +127,8 @@ if (file && paths) {
     await screen.findByRole("alert");
     fireEvent.click(screen.getByText("연습 채점하기"));
     expect(await screen.findByText("정답이에요")).toBeVisible();
-    expect(rpc.mock.calls[1][1]).toEqual({
+    const calls = rpc.mock.calls.filter((c) => c[0] === "app96_m9");
+    expect(calls[1][1]).toEqual({
       p_owner: "student",
       p_attempt: "attempt",
       p_origin: first.question_id,
@@ -130,8 +137,8 @@ if (file && paths) {
       p_answer: 2,
       p_request: expect.any(String),
     });
-    expect(rpc.mock.calls[2]).toEqual(rpc.mock.calls[1]);
-    expect(rpc.mock.calls[3][1]).toEqual({
+    expect(calls[2]).toEqual(calls[1]);
+    expect(calls[3][1]).toEqual({
       p_attempt: "attempt",
       p_owner: "student",
     });
@@ -154,3 +161,231 @@ if (file && paths) {
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 }
+
+async function sample(duplicate = false, blocked = false) {
+  const bytes = Buffer.from("%PDF-synthetic");
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(bytes)),
+  );
+  const sha = Buffer.from(
+    await webcrypto.subtle.digest("SHA-256", bytes),
+  ).toString("hex");
+  const target = {
+    verified: true,
+    subject: "국어",
+    curriculum: "2015",
+    exam_id: "doc",
+    exam_subject_id: "subject",
+    unit: "문학",
+    item_type: "외적 준거 적용",
+    paper_id: "paper",
+    paper_sha256: sha,
+    paper_page: 3,
+    solution_id: "solution",
+    solution_sha256: sha,
+    solution_page: 2,
+    variant: "공통",
+    answer_type: "multiple_choice",
+    title: "학평 국어",
+    reason: "같은 현대시 유형이에요.",
+    fresh: true,
+  };
+  const questions = Array.from({ length: 5 }, (_, i) => ({
+    ...target,
+    question_id: String(i),
+    number: i + 3,
+    answer_key_version_id: "other",
+    passage_group: "A",
+    passage_page: 2,
+    answer_type: i === 0 ? "numeric" : "multiple_choice",
+  }));
+  const first = {
+    ...target,
+    question_id: "origin",
+    answer_key_version_id: "key",
+    number: 10,
+    current: false,
+    requires_audio: blocked,
+    related: questions,
+    practice: [],
+  };
+  const group = {
+    axis: "교차",
+    label: "현대시 × 보기 적용",
+    accuracy: 50,
+    n: 10,
+    tests: 3,
+    loss: 4,
+    wrong_tests: 2,
+    wrong_rate: 40,
+    misses: 4,
+    blanks: 1,
+    trend: [{ at: "2025-01-01", ids: ["origin"], accuracy: 50, n: 1 }],
+  };
+  const data = {
+    state: "ready",
+    revision: "revision",
+    subject: first.subject,
+    curriculum: first.curriculum,
+    items: [first],
+    total: 40,
+    covered: 20,
+    tests: 3,
+    groups: ["단원", "유형", "갈래", "교차"].map((axis) => ({
+      ...group,
+      axis,
+    })),
+    sets: [] as unknown[],
+    growth: [
+      {
+        related: true,
+        n: 2,
+        hits: 1,
+        loss: 2,
+        accuracy: 50,
+        recent: [false, true],
+        repeated: ["현대시"],
+        untried: ["운율"],
+      },
+    ],
+  };
+  const set = {
+    id: "session",
+    done: 0,
+    hits: 0,
+    loss: 0,
+    origin: first.question_id,
+    questions,
+  };
+  const rpc = vi.fn(async (name: string, p: Record<string, unknown>) => {
+    if (name === "app96_m9_pdf_allowed") return true;
+    if (name === "app96_m9") return { ...data };
+    if (p.p_action === "start") {
+      const result = {
+        ...set,
+        questions: duplicate
+          ? [questions[0], questions[1], questions[1]]
+          : questions.slice(0, Number(p.p_size)),
+      };
+      data.sets = [result];
+      return result;
+    }
+    if (p.p_action === "submit") {
+      set.done++;
+      set.hits++;
+      data.sets = [{ ...set }];
+      return {
+        state: "graded",
+        answer: p.p_answer,
+        correct: true,
+        accepted: [p.p_answer],
+        related: true,
+        set: { ...set },
+      };
+    }
+    return true;
+  });
+  const query = {
+    data: [
+      { id: "paper", title: "시험지.pdf" },
+      { id: "solution", title: "해설.pdf" },
+    ],
+    eq() {
+      return this;
+    },
+  };
+  const api = {
+    rpc,
+    owner: "student",
+    check: async () => {},
+    client: {
+      auth: {
+        getSession: async () => ({ data: { session: { access_token: "qa" } } }),
+      },
+      from: () => ({ select: () => query }),
+    },
+  } as unknown as API;
+  render(<TopicPractice api={api} attempt="test" />);
+  await screen.findByText("문항별 학습 분석");
+  return rpc;
+}
+it("keeps an incomplete task out of the exercise flow", async () => {
+  await sample(false, true);
+  expect(screen.getByText(/이 문제에 필요한 자료를 확인/)).toBeVisible();
+  expect(screen.queryByText("틀린 문제 다시 풀기")).toBeNull();
+  expect(screen.queryByText("연계 문제 더 풀기")).toBeNull();
+  expect(screen.queryByText("5문항 맞춤 세트")).toBeNull();
+});
+it("blocks duplicate set entries", async () => {
+  await sample(true);
+  fireEvent.click(screen.getByText("3문항 맞춤 세트"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByText("연습 채점하기")).toBeNull();
+});
+it("supports dynamic axes, growth, passage, numeric submissions and resuming a set", async () => {
+  const rpc = await sample();
+  fireEvent.change(screen.getByLabelText("세부 분석"), {
+    target: { value: "교차" },
+  });
+  expect(screen.getByText("교차 분석 정답률")).toBeVisible();
+  fireEvent.click(screen.getByText("전체 연습 결과"));
+  expect(screen.getByText(/아직 연습하지 않은 유형/)).toBeVisible();
+  fireEvent.click(screen.getByText("5문항 맞춤 세트"));
+  await screen.findByText("확인 2");
+  expect(screen.getByLabelText("단답형 답안")).toBeDisabled();
+  expect(screen.queryByText("정답과 해설")).toBeNull();
+  fireEvent.click(screen.getByText("3번 문제 3쪽"));
+  await screen.findByText("확인 3");
+  fireEvent.change(screen.getByLabelText("단답형 답안"), {
+    target: { value: "0" },
+  });
+  fireEvent.click(screen.getByText("연습 채점하기"));
+  await screen.findByText("정답이에요");
+  expect(rpc).toHaveBeenCalledWith(
+    "app96_m9_session",
+    expect.objectContaining({
+      p_action: "submit",
+      p_set: "session",
+      p_origin: "origin",
+      p_question: "0",
+      p_answer: 0,
+    }),
+  );
+  expect(screen.queryByText("정답과 해설")).toBeNull();
+  expect(screen.getByText(/같은 해설에/)).toBeVisible();
+  fireEvent.click(screen.getByText("다음 문제"));
+  await screen.findByText("확인 2");
+  expect(screen.getByText("맞춤 세트 · 2 / 5문항")).toBeVisible();
+  fireEvent.click(screen.getByText("단원별"));
+  fireEvent.click(screen.getByText(/1\/5 이어 풀기/));
+  await screen.findByText("확인 2");
+  expect(screen.getByText("4번 내 답")).toBeVisible();
+  expect(rpc).toHaveBeenCalledWith("app96_m9_pdf_allowed", {
+    p_resource: "paper",
+  });
+  for (let n = 4; n <= 7; n++) {
+    fireEvent.click(screen.getByText(n + "번 문제 3쪽"));
+    await screen.findByText("확인 3");
+    fireEvent.click(screen.getByText("1"));
+    fireEvent.click(screen.getByText("연습 채점하기"));
+    await screen.findByText("정답이에요");
+    if (n < 7) {
+      expect(screen.queryByText("정답과 해설")).toBeNull();
+      fireEvent.click(screen.getByText("다음 문제"));
+      await screen.findByText("확인 2");
+    }
+  }
+  expect(screen.getByText(/세트 완료 · 연습 결과/)).toBeVisible();
+  fireEvent.click(screen.getByText("정답과 해설"));
+  await waitFor(() =>
+    expect(rpc).toHaveBeenCalledWith(
+      "app96_m9_session",
+      expect.objectContaining({ p_action: "solution", p_set: "session" }),
+    ),
+  );
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByText(/세트 완료 · 연습 결과/));
+  expect(screen.getByText(/연계 5문항 완료/)).toBeVisible();
+});

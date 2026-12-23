@@ -66,3 +66,41 @@
   cursor: pointer;
   padding-block: 12px;
 }
+.student-lab .m9 select {
+  max-width: 100%;
+  min-height: 48px;
+}
+.student-lab .m9-growth {
+  margin-block: 12px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #f1f5fa;
+}
+.student-lab .m9-growth[open] {
+  padding-bottom: 8px;
+}
+.student-lab .m9-history {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 0;
+  list-style: none;
+}
+.student-lab .m9-history li {
+  color: var(--analysis-loss);
+  border: 1px solid currentColor;
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.4rem;
+}
+.student-lab .m9-history li[data-hit="true"] {
+  color: var(--analysis-correct);
+}
+.student-lab .m9-task progress {
+  display: block;
+  margin-top: 8px;
+  width: 100%;
+  accent-color: var(--analysis-selected);
+}
+.student-lab .m9-task {
+  scroll-margin-top: 5rem;
+}

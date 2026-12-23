@@ -9,12 +9,16 @@ export async function onRequestPost({
   env,
 }: {
   request: Request;
-  env: MathEnvironment;
+  env: MathEnvironment & { M9_QA_PDF_ORIGIN?: string };
 }) {
   const fail = (status: number) =>
     new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+  const host = new URL(request.url).origin;
+  const preview = host !== "https://lab.legendstudy.com";
   if (
-    request.headers.get("origin") !== "https://lab.legendstudy.com" ||
+    request.headers.get("origin") !== host ||
+    (preview &&
+      (!host.startsWith("https://") || host !== env.M9_QA_PDF_ORIGIN)) ||
     env.MATH_SUPABASE_URL !== legendStudySupabaseUrl ||
     !env.MATH_SUPABASE_PUBLISHABLE_KEY
   )
@@ -44,6 +48,14 @@ export async function onRequestPost({
         signal: AbortSignal.timeout(20000),
       });
     if (!(await api("/auth/v1/user")).ok) return fail(401);
+    // Private preview only. No wildcard, alternate origin, guest or service-key path.
+    if (preview) {
+      const gate = await api("/rest/v1/rpc/app96_m9_pdf_allowed", {
+        method: "POST",
+        body: JSON.stringify({ p_resource: id }),
+      });
+      if (!gate.ok || (await gate.json()) !== true) return fail(403);
+    }
     const registry = await api(
       "/rest/v1/resources?select=id&is_active=eq.true&resource_type=in.(question,answer_explanation)&id=eq." +
         id,
