@@ -22,6 +22,7 @@ export type Field = {
   options?: string[];
 };
 export type Rule = {
+  has_benchmarks?:boolean;
   id: string;
   revision?: string;
   mode?: string;
@@ -73,7 +74,7 @@ export type Result = {
   state: "full" | "partial" | "missing";
   score: number | null;
   maximum: number | null;
-  parts: { label: string; value: number }[];
+  parts: Part[];
   missing: string[];
   minimum: { status: Status; message: string; combinations: string[] };
   eligibility: { status: Status | "university"; message: string };
@@ -88,7 +89,7 @@ export type Response = {
   scenario?: Result | null;
   target?: Result | null;
   effects: { label: string; delta: number }[];
-  benchmarks?:{label:string;basis:string;page:string|null;source:string;mine:number;value:number;unit:string;delta:number;lower:boolean}[];
+  benchmarks?:{maximum?:number|null;label:string;basis:string;page:string|null;source:string;mine:number;value:number;unit:string;delta:number;lower:boolean}[];
   comparison: { available: boolean; reason: string; value?: number; label?: string; delta?: number };
 };
 export type Draft = Record<string, string>;
@@ -228,6 +229,23 @@ export function examFields(rows: RecordRow[], examId: string, fields: Field[]) {
 
 export function switchExam(draft: Draft, grades: Draft) {
   const nonExam = Object.entries(draft).filter(([key]) =>
-    !/^(g_.*|ko|math|inq[12]|type[12]|english|history|attended|kind[12]|sitting|max_ko|max_math|stream|required|science|calculus|converted[12]|table_ok|math_kind|inq[12]_kind|subjects_ok|sat|(?:ko|math|inq[12])_max|mean|same_basis)$/.test(key));
+    !/^(g_.*|ko|math|ko_pct|math_pct|inq[12]|type[12]|english|history|attended|kind[12]|sitting|max_ko|max_math|stream|required|science|calculus|converted[12]|table_ok|math_kind|inq[12]_kind|subjects_ok|sat|(?:ko|math|inq[12])_max|mean|same_basis)$/.test(key));
   return {...Object.fromEntries(nonExam), ...grades};
+}
+
+
+export type Part={label:string;value:number;unit?:string;direction?:string};
+export const lowerGrade=(p:Part)=>p.unit==="등급" && p.direction==="lower";
+export function partValue({value,unit}:Part){
+  if(value==null)return "";
+  return (unit==="등급" && Number.isInteger(value)?value.toFixed(1):String(value))+(unit??"");
+}
+export function withinMaximum(value?:number|null,maximum?:number|null) {
+  return maximum!=null && maximum>0 && value!=null && value>=0 && value<=maximum;
+}
+
+
+export function admissionSearchKey(rule:Rule) {
+  return [rule.year,rule.university,rule.scope,rule.track,rule.phase,rule.campus,
+    ...(rule.fields?.find(f=>f.key==="department")?.options??[])].join(" ").toLowerCase();
 }

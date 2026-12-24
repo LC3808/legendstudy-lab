@@ -29,7 +29,7 @@ const fields: Field[]=[
 const rule={id:"sample",university:"가상대",university_id:"u",campus:"본교",track:"일반전형",
   year:2028,phase:"정시",scope:"인문",stage:"plan" as const,note:"",school:false,
   fields,source:{url:"",pages:[],title:"공식"}};
-const actual={state:"full" as const,score:80,maximum:100,parts:[{label:"국어",value:80}],missing:[],
+const actual={state:"full" as const,score:80,maximum:100,parts:[{label:"국어",value:80,unit:"점"}],missing:[],
   minimum:{status:"met" as const,message:"충족한 조건",combinations:["수학과 국어"]},
   eligibility:{status:"university" as const,message:"추천 조건 확인"},delta:null};
 const response={rule,actual,effects:[{label:"영어",delta:2}],
@@ -239,4 +239,99 @@ it("preserves reported 2028 achievement bands and keeps rank-first scores distin
   const dk=schoolRows([ranked],2028,false,5,false,true,false,false,false,true).courses[0];
   expect(dk.grade).toBe(2);
   expect(dk).not.toHaveProperty("achievement");
+});
+
+it("shows typed parts, no fabricated legacy scores, no bar for an unknown maximum",()=>{
+  const parts=[
+    {label:"교과 반영점수",value:87.84,unit:"점"},
+    {label:"석차등급 가중평균",value:2,unit:"등급",direction:"lower"},
+    {label:"반영 과목 수",value:15,unit:"과목"},
+    {label:"미인정 결석",value:0,unit:"일"},
+    {label:"남은 봉사 시간",value:15,unit:"시간"},
+    {label:"반영 학점",value:20,unit:"학점"},
+    {label:"이수단위 합계",value:25,unit:"이수단위"},
+    {label:"반영 계수",value:1.2,unit:""},
+    {label:"배수",value:3,unit:"배"},
+    {label:"반영 비율",value:80,unit:"%"},
+    {label:"이전 자료",value:7},
+  ];
+  const view=render(<ScoreReport mode="values" mock={false} response={{...response,actual:{...actual,parts,maximum:null}}}/>);
+  expect(Array.from(view.container.querySelectorAll(".sd-result dd"),x=>x.textContent))
+    .toEqual(["87.84점","2.0등급","15과목","0일","15시간","20학점","25이수단위","1.2","3배","80%","7"]);
+  expect(view.container.querySelector(".ac-series-bar")).toBeNull();
+  expect(screen.queryByText(/막대/)).not.toBeInTheDocument();
+  expect(screen.getByText(/숫자가 작을수록/)).toBeInTheDocument();
+  view.rerender(<ScoreReport mode="values" mock={false} response={{...response,actual:{...actual,score:101}}}/>);
+  expect(view.container.querySelector(".ac-series-bar i")).toHaveStyle({width:"100%"});
+  expect(screen.getByText("101점")).toBeVisible();
+});
+it("uses only an explicit official comparison maximum and never a 700 fallback",()=>{
+  const b={label:"국어 표준점수",value:135,mine:130,delta:-5,lower:false,basis:"수능",source:"",unit:"점",page:null};
+  const view=render(<ScoreReport mode="values" mock={false} response={{...response,benchmarks:[b]}}/>);
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  expect(screen.getByText("차이 -5점")).toBeVisible();
+  view.rerender(<ScoreReport mode="values" mock={false} response={{...response,benchmarks:[{...b,maximum:139}]}}/>);
+  expect(screen.getAllByRole("progressbar")).toHaveLength(2);
+  expect(screen.getAllByRole("progressbar")[0]).toHaveAttribute("max","139");
+});
+it.each(["부산대학교","충북대학교","세종대학교"])("opens %s history by university, never by current goal IDs",async(university)=>{
+  const old={...rule,year:2025,university,mode:"indicator",basis_kind:"manual",has_benchmarks:true,
+    fields:[{key:"department",label:"당시 모집단위",options:["기계공학부","전기공학과"],min:0,max:1,step:1}]};
+  rpc.mockImplementation(async(name,{p_request:q})=>{
+    expect(name).toBe("admissions_score");
+    if(q.rule_id)return {data:{...response,rule:old}};
+    return {data:{rules:q.year===2028?[]:[old,{...old,university_id:"else",university:"다른 대학"}]}};
+  });
+  render(<ScorePanel row={{name:university,year:2028,university_id:"u",unit_id:"today",campus_id:"new"}}/>);
+  fireEvent.click(screen.getByText("나의 환산점수 확인"));
+  fireEvent.click(screen.getByText("이 대학 입결 비교"));
+  const item=await screen.findByText("공식 입결 비교");
+  expect(screen.queryByText(/다른 대학/)).not.toBeInTheDocument();
+  expect(rpc.mock.calls.at(-1)?.[1].p_request).toEqual({university_id:"u"});
+  fireEvent.change(screen.getByLabelText("입결 학년도"),{target:{value:"2025"}});
+  fireEvent.click(item);
+  fireEvent.change(screen.getByLabelText("당시 모집단위"),{target:{value:"0"}});
+  await waitFor(()=>expect(rpc.mock.calls.at(-1)?.[1].p_request).toEqual({
+    university_id:"u",year:2025,rule_id:"sample",values:{department:0,exam_kind:"manual"},
+  }));
+  expect(screen.queryByText("이 목표의 변화 기록")).not.toBeInTheDocument();
+});
+it("loads only a selected university-year detail after searching the summary", async()=>{
+  rpc.mockImplementation(async(name,{p_request:q})=>{
+    if(name==="admissions_progress")return {data:{items:[]}};
+    return {data:q.rule_id?response:{rules:[q.summary?{...rule,fields:undefined}:rule]}};
+  });
+  render(<ScorePanel/>);
+  fireEvent.click(screen.getByText(/대학별 반영점수/));
+  const choice=await screen.findByText(/일반전형/);
+  expect(rpc.mock.calls.at(-1)?.[1].p_request).toEqual({summary:true});
+  fireEvent.click(choice);
+  expect(await screen.findByLabelText("국어 표준점수")).toBeVisible();
+  expect(rpc.mock.calls.some(([,args])=>args.p_request.university_id==="u" && args.p_request.year===2028 && !args.p_request.rule_id)).toBe(true);
+});
+it("distinguishes read-only results from missing university evidence",async()=>{
+  rpc.mockImplementation(async(name,{p_request:q})=>name==="admissions_score"?{data:{rules:[]}}:
+    {data:{items:q.university_id==="u"?[{year:2024,track:"교과",unit:"기계공학부"}]:[]}});
+  const view=render(<ScorePanel row={{name:"가상대",year:2028,university_id:"u"}}/>);
+  for(const id of ["u","other"]){
+    view.rerender(<ScorePanel row={{name:"가상대",year:2028,university_id:id}}/>);
+    fireEvent.click(screen.getByText("나의 환산점수 확인"));
+    fireEvent.click(screen.getByText("이 대학 입결 비교"));
+    expect(await screen.findByText(id==="u"?"공식 입결 조회만 가능":"이 대학의 공식 입결 자료가 없어요.")).toBeVisible();
+    expect(rpc.mock.calls.at(-1)?.[1].p_request).toMatchObject({university_id:id,part:"history"});
+  }
+});
+it("renders recent typed parts and separates actionable pending reasons",async()=>{
+  const codes=["input","official","grades_changed","rule_changed","temporary","internal"];
+  rpc.mockResolvedValue({data:{items:[
+    ...codes.map(c=>({goal_id:c,rule_id:c,title:"목표",pending:true,pending_reason:c})),
+    {goal_id:"g",rule_id:"r",title:"성적",latest:{time:"2026-12-24",series:[],minimum:"none",
+      parts:[{label:"과목 수",value:15,unit:"과목"},{label:"봉사",value:3,unit:"시간"}]}},
+  ]}});
+  render(<ScorePanel/>);
+  expect(await screen.findByText("과목 수 15과목")).toBeVisible();
+  expect(screen.getByText("봉사 3시간")).toBeVisible();
+  for(const text of [/부족한 성적/,/공식 산출 기준/,/성적이 변경/,/반영 기준이 변경/,/일시적으로/,/마치지 못했어요/]){
+    expect(screen.getByText(text)).toBeVisible();
+  }
 });

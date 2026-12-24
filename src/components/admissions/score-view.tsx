@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { admissionAction, type Response, type Result, type Rule } from "./score-data";
+import { withinMaximum, lowerGrade, partValue, admissionAction, type Response, type Result, type Rule } from "./score-data";
 import { Source } from "./shared";
 import type { RecordRow } from "../labs/core";
 
@@ -45,23 +45,26 @@ function Score({ label, value }: { label: string; value: Result }) {
         <span>{states[value.state]}</span>
       </div>
       {score != null && <div className="sd-value"><strong>{score}점</strong>
-        {maximum != null && <small> / {maximum}점</small>}
+        {maximum != null && maximum>0 && <small> / {maximum}점 기준</small>}
         {delta != null && <b>현재 대비 {change(delta)}</b>}
       </div>}
-      {score != null && maximum != null && maximum > 0 && score >= 0 && score <= maximum && (
+      {score != null && maximum != null && maximum > 0 && score >= 0 && (
         <div className="ac-series-bar" aria-hidden>
-          <i style={{ width: score / maximum * 100 + "%" }} />
+          <i style={{ width: Math.min(score / maximum,1) * 100 + "%" }} />
         </div>
       )}
       {value.state === "partial" && <p>확인된 항목만 표시해요. 전형 총점과 구분해 주세요.</p>}
+      {score!=null&&maximum!=null&&maximum>0&&score>maximum&&<p>기준점을 넘는 가산점은 숫자에만 반영했어요.</p>}
+      {score!=null && (!maximum||maximum<=0) && <p>표시된 정량 항목의 점수예요. 반영 범위는 공식 반영 방식에서 확인하세요.</p>}
       {score == null && <p>전체 환산점수는 아직 계산할 수 없어요.</p>}
       {!!value.missing.length && <p>더 필요한 정보 · {value.missing.join(" · ")}</p>}
       {!!value.parts.length && (
         <details>
           <summary>교과·영역별 반영점수</summary>
+          {value.parts.some(lowerGrade)&&<p>등급은 숫자가 작을수록 좋아요.</p>}
           <dl>{value.parts.map((part, i) => (
             <div key={part.label + i}>
-              <dt>{part.label}</dt><dd>{part.value}{part.label.endsWith("학점")?"학점":"점"}</dd>
+              <dt>{part.label}</dt><dd>{partValue(part)}</dd>
             </div>
           ))}</dl>
         </details>
@@ -110,7 +113,7 @@ export function ScoreReport({ response, mock, mode }: {
   return (
     <div className="sd-report">
       <h3>{info?"공식 기준 확인":minimumOnly ? "수능 최저 충족 여부" : "나의 환산점수"}</h3>
-      <p>{mock && "모의고사 기준 · "}{actual.score != null && actual.maximum != null && "같은 전형에서 점수가 높을수록 더 길게 표시해요."}</p>
+      <p>{mock && "모의고사 기준 · "}{!info && !minimumOnly && actual.score!=null && actual.score>=0 && !!actual.maximum && actual.maximum>0 && "막대는 공식 기준점 대비 반영점수예요."}</p>
       {info?null:minimumOnly ? <p>수능 최저 기준만 확인할 수 있어요.</p> : <div className="sd-bars" aria-live="polite">
         <Score label={modes.values} value={actual} />
         {projection && <Score label={modes[mode]} value={projection} />}
@@ -119,15 +122,15 @@ export function ScoreReport({ response, mock, mode }: {
       {projection && <Conditions value={projection} title={modes[mode]} mock={mock} />}
       {!minimumOnly && response.rule.mode!=="information" && <div className="sd-compare">
         <h4>공식 입결</h4>
-        {refs?.length?<><p>{refs[0].basis}</p>
+        {refs?.length?<><p>공식 입결 비교 가능</p><p>{refs[0].basis}</p>
           {refs.map(r=><div key={r.label}><h4>{r.label}</h4>
             <p>내 성적 {r.mine}{r.unit}</p>
-            {!r.lower&&<progress aria-label="내 성적" max={r.unit==="점"?(response.rule.fields.find(f=>f.key==="mean")?.max??700):100} value={r.mine}/>}
+            {!r.lower&&r.unit!=="등급"&&withinMaximum(r.mine,r.maximum)&&withinMaximum(r.value,r.maximum)&&<progress aria-label="내 성적" max={r.maximum!} value={r.mine}/>}
             <p>공식 입결 {r.value}{r.unit}</p>
-            {!r.lower&&<progress aria-label="공식 입결" max={r.unit==="점"?(response.rule.fields.find(f=>f.key==="mean")?.max??700):100} value={r.value}/>}
+            {!r.lower&&r.unit!=="등급"&&withinMaximum(r.mine,r.maximum)&&withinMaximum(r.value,r.maximum)&&<progress aria-label="공식 입결" max={r.maximum!} value={r.value}/>}
             <p>차이 {r.delta>0?"+":""}{r.delta}{r.unit}{r.lower&&" · 등급은 숫자가 작을수록 좋아요"}</p>
           </div>)}
-          <Source title={refs[0].page?"공식 통계 "+refs[0].page+"쪽":"공식 통계 확인"} url={refs[0].source}/></>:response.rule.mode==="indicator"?<p>{response.rule.basis_kind?"성적 기준과 모집단위를 확인하고 일치 여부를 선택하세요.":"2026학년도 수능 성적표와 같은 모집단위를 선택해 주세요."}</p>:comparable
+          <Source title={refs[0].page?"공식 통계 "+refs[0].page+"쪽":"공식 통계 확인"} url={refs[0].source}/></>:response.rule.mode==="indicator"?<p>{response.rule.basis_kind?"성적이나 기준 확인이 더 필요해요. 과거 모집단위와 공식 산출 기준을 확인하세요.":response.rule.year+"학년도 수능 성적표와 같은 모집단위를 선택해 주세요."}</p>:comparable
           ? <p>{comparison.label} · {comparison.value}점<br />현재 성적과 차이 <b>{change(comparison.delta!)}</b></p>
           : <p>직접 비교할 수 없어요. {mock ? "모의고사 성적은 별도로 확인해 주세요." : comparison.reason || "산출 기준과 모집단 확인이 필요해요."}</p>}
       </div>}

@@ -7,14 +7,14 @@ import { useScope, route } from "./shared";
 import {Recent,Follow,Official} from "./score-progress";
 import type { Goal, Row } from "./model";
 import {
-  admissionAction, scoreEnabled, switchExam, valuesFor, type Draft, type Request,
+  admissionSearchKey, admissionAction, scoreEnabled, switchExam, valuesFor, type Draft, type Request,
   type Reuse, type Response, type Rule, type SchoolScore, type Values,
 } from "./score-data";
 import { CourseAdjustments, ExamImport, SchoolImport, ScoreField } from "./score-input";
 import { modes, NextStudy, RuleHeader, ScoreReport, type Mode } from "./score-view";
 import "./score.css";
 
-type Load = "school" | "exam" | Request | { university_id?: string };
+type Load = "school" | "exam" | Request | { university_id?: string;summary?:boolean;year?:number };
 
 function useRead<T>(api: API, query: Load | null) {
   const [nonce, retry] = useState(0);
@@ -70,11 +70,22 @@ function ChooseRule({api,row,compact,goalIds}: {api: API;row?:Row;compact?:boole
   const [selected, select] = useState<Rule>();
   const [query, search] = useState("");
   const [limit, show] = useState(8);
-  const {data,status} = useRead<{rules:Rule[]}>(api,open ? scope(row) : null);
-  const rules = data?.rules?.filter(r=>
-    (!row || (r.university_id===row.university_id && r.year===row.year)) &&
-    query.trim().split(/\s+/).every(q=>[r.university,r.year,r.campus,r.track,r.scope,r.phase].join(" ").includes(q))
-  );
+  const [compare,comparison]=useState(false);
+  const [year,chooseYear]=useState(0);
+  const {data,status} = useRead<{rules:Rule[]}>(api,!open?null:
+    !row?{summary:true}:compare?{university_id:row.university_id}:scope(row));
+  const index=useMemo(()=>data?.rules.filter(r=>!row ||
+    (r.university_id===row.university_id && (compare?r.has_benchmarks||r.mode==="indicator":r.year===row.year))
+  ).map(r=>({r,key:admissionSearchKey(r)})),[row,data,compare]);
+  const years=Array.from(new Set(index?.map(({r})=>r.year))).sort((a,b)=>b-a);
+  const words=query.trim().toLowerCase().split(/\s+/);
+  const rules=index?.filter(({r,key})=>(!year||r.year===year)&&words.every(q=>key.includes(q)));
+  const detail=useRead<{rules:Rule[]}>(api,open && selected && !selected.fields?
+    {university_id:selected.university_id,year:selected.year}:null);
+  const active=selected?.fields?selected:detail.data?.rules.find(r=>r.id===selected?.id&&
+    r.university_id===selected.university_id && r.year===selected.year &&
+    r.campus===selected.campus && r.scope===selected.scope && r.track===selected.track &&
+    r.revision===selected.revision && !!r.fields);
   return (
     <div className="sd">
       {!row && goalIds?.length!==0 && <Recent api={api} compact={compact} goalIds={goalIds}/>}
@@ -86,30 +97,41 @@ function ChooseRule({api,row,compact,goalIds}: {api: API;row?:Row;compact?:boole
         {!selected ? <>
           {!row && <Official api={api}/>}
           <h3>{row ? row.name + " · " + row.year + "학년도" : "공식 성적 반영 방식"}</h3>
-          <p>해당하는 캠퍼스·모집단위·전형을 확인하고 선택해 주세요. 목표를 등록하지 않아도 사용할 수 있어요.</p>
-          {!row && <label>전형 검색
-            <input type="search" placeholder="대학명, 학년도, 전형" value={query}
+          {row?.university_id && <button aria-pressed={compare} onClick={()=>{
+            comparison(!compare);search("");chooseYear(0);show(8);
+          }}>{compare?"선택한 대학·학년도로 돌아가기":"이 대학 입결 비교"}</button>}
+          <p>{compare?"과거 학년도와 전형을 고른 뒤 당시 모집단위를 직접 선택하세요. 비교 결과는 현재 목표에 저장되지 않아요.":
+            "해당하는 캠퍼스·모집단위·전형을 확인하고 선택해 주세요. 목표를 등록하지 않아도 사용할 수 있어요."}</p>
+          {compare && years.length>0 && <label>입결 학년도<select value={year} onChange={e=>{chooseYear(Number(e.target.value));show(8);}}>
+            <option value={0}>전체 연도</option>
+            {years.map(y=><option key={y} value={y}>{y}학년도</option>)}
+          </select></label>}
+          {(!row || (compare && years.length>0)) && <label>전형 검색
+            <input type="search" placeholder={compare?"학년도·전형·모집단위":"대학명, 학년도, 전형"} value={query}
               onChange={e=>{search(e.target.value);show(8);}} />
           </label>}
           {status}
-          {rules?.slice(0,limit).map(rule=>(
+          {rules?.slice(0,limit).map(({r:rule})=>(
             <button className="sd-choice" key={rule.id} onClick={()=>select(rule)}>
               <small>{rule.year}학년도 · {rule.phase} · {rule.stage==="faq"?"입학처 FAQ":rule.stage==="draft"?"모집요강(안)":rule.stage==="statistics"?"공식 입시 통계":rule.stage === "plan" ? "시행계획" : rule.stage === "guide" ? "모집요강" : "대입정보포털"}</small>
               <b>{rule.university} {rule.campus} · {rule.track}</b>
               <span>{rule.scope}</span>
+              {compare && <b>공식 입결 비교</b>}
             </button>
           ))}
           {!!rules && rules.length > limit && <button onClick={()=>show(limit+8)}>더 보기</button>}
-          {rules?.length===0 && <>
-            <p>이 조건으로 환산할 수 있는 공식 기준이 없어요.</p>
-            {row && <a href="/admissions/">다른 대학·학년도 기준 찾기 →</a>}
-          </>}
+          {rules?.length===0 && (compare && row && !index?.length?
+            <Official key={row.university_id} api={api} historyId={row.university_id}/>:
+            <p>{row&&!compare?"선택한 학년도와 모집단위에 맞는 환산 기준이 없어요. 이 대학 입결 비교에서 과거 자료를 확인하세요.":
+              "일치하는 전형이 없어요. 검색어나 학년도를 확인하세요."}</p>)}
         </> : <>
           <button onClick={()=>select(undefined)}>← 전형 다시 선택</button>
-          <RuleHeader rule={selected} />
-          <Calculator key={selected.id} api={api} row={row} rule={selected} />
+          {detail.status}
+          {active?<><RuleHeader rule={active} />
+          <Calculator key={active.id} api={api} row={compare?undefined:row} rule={active} /></>:
+            detail.data&&<p>공식 산출 기준이 달라졌어요. 목록에서 다시 선택해 주세요.</p>}
         </>}
-        {row?.unit_id && <a href={route(row)+"&tab=outcomes"}>이 모집단위의 공개 입결 보기 →</a>}
+        {!compare && row?.unit_id && <a href={route(row)+"&tab=outcomes"}>이 모집단위의 공개 입결 보기 →</a>}
       </div>}
     </div>
   );
@@ -142,7 +164,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
   const changes = valuesFor(rule.fields,selected.fields,selected.courses);
   const projection = mode !== "values" && changes && Object.keys(changes).length ? {[mode]:changes} : {};
   const request = values && changes && !schoolChanged && !examChanged ? {
-    ...scope(row), rule_id:rule.id, university_id:rule.university_id,
+    ...scope(row), year:rule.year, rule_id:rule.id, university_id:rule.university_id,
     values:{...values,exam_kind:kind,exam_year:record?.year ?? (kind==="csat"? rule.year-1 : undefined)},
     ...projection
   } : null;
