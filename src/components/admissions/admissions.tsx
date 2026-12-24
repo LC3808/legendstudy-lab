@@ -252,7 +252,7 @@ function Manage({ all, eligible }: { all: boolean; eligible: boolean }) {
       {process.env.NEXT_PUBLIC_APP96_QA === "true" &&
         all &&
         include("목표") && <GoalComparison goals={targets} />}
-      {include("목표") && <ScorePanel />}
+      {include("목표") && <ScorePanel compact={!all} goalIds={targets.map(g=>g.id)} />}
       <div className={all ? "" : "ac-split"}>
         <div>
           {include("목표") && (

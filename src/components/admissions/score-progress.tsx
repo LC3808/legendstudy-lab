@@ -1,0 +1,98 @@
+import {useEffect, useState} from "react";
+import type {API} from "../labs/core";
+import {admissionAction, type Rule, type Values} from "./score-data";
+import type {Goal} from "./model";
+import {Source} from "./shared";
+
+type Point = {time:string;period:string;score?:number;maximum?:number;state:string;delta?:number;minimum:string;refreshed:boolean;series:Point[];parts?:{label:string;value:number}[]};
+type Item = {title:string;goal_id:string;rule_id:string;pending:boolean;latest?:Point};
+type Catalog = {schools?:{id:string;name:string}[]; items?:{year:string;unit:string;track:string;campus:string;places?:number;phase:string;basis:string;summary:string;url?:string}[]};
+
+const changed="admission-progress";
+const progress=<T,>(api:API,p_request:object)=>api.rpc<T>("admissions_progress",{p_request});
+export function Recent({api,compact,goalIds}:{api:API;compact?:boolean;goalIds?:string[]}){
+  const [items,set]=useState<Item[]>([]);
+  const [error,fail]=useState(false);
+  useEffect(()=>{
+    let serial=0;
+    async function reload(){
+      const id=++serial;
+      try{
+        const {items}=await progress<{items:Item[]}>(api,{action:"recent"});
+        if(id!==serial)return;
+        if(items?.some(i=>i.latest?.refreshed))admissionAction("refresh");
+        set([...(items??[])].sort((a,b)=>(b.latest?.time??"").localeCompare(a.latest?.time??"")));fail(false);
+      }catch{if(serial===id)set([]);}
+    }
+    void reload();
+    window.addEventListener(changed,reload);window.addEventListener("focus",reload);
+    return ()=>{serial++;window.removeEventListener(changed,reload);window.removeEventListener("focus",reload);};
+  },[api]);
+  const visible=items.filter(i=>!goalIds||goalIds.includes(i.goal_id));
+  return <>{(compact?visible.slice(0,1):visible).map(({title,goal_id,rule_id,latest:a})=>
+    <section className="sd-report" key={goal_id+rule_id}>
+     <h3>{title}</h3>
+     {!a?<p>재계산 대기 · LAB 성적과 반영 조건을 확인하세요.</p>:<>
+       {a.score!=null?<b>{a.score}{a.maximum!=null?" / "+a.maximum:""}점 {a.state==="partial"&&" · 부분 환산"}</b>:
+         a.parts?.slice(0,2).map(p=><p key={p.label}>{p.label} {p.value}점</p>)}
+       {a.delta!=null&&<strong> · 이전 대비 {a.delta>0?"+":""}{a.delta}점</strong>}
+       {a.minimum!=="none"&&<p>수능 최저 {a.minimum==="met"?"충족":a.minimum==="unmet"?"미충족":"확인 필요"}</p>}
+       <p>{a.period} · {a.time.slice(0,10)}</p>
+       {!compact&&a.series.length>1&&<details><summary>같은 산식으로 본 변화</summary>
+         {a.series.map(p=><p key={p.time}>{p.time.slice(0,10)} · {p.period} · {p.score}점
+          {!!p.maximum&&<progress aria-label={p.period} max={p.maximum} value={p.score}/>}</p>)}</details>}
+     </>}
+     {compact?<a href="/admissions/my/" onClick={()=>admissionAction("home")}>나의 입시에서 변화 보기 →</a>:<button onClick={async()=>{
+       if(!confirm("이 목표의 환산 이력을 지울까요? 원래 성적과 목표는 유지돼요."))return;
+       try{await progress(api,{action:"forget",goal_id,rule_id});window.dispatchEvent(new Event(changed));}
+       catch{fail(true);}
+     }}>홈 연결 해제 및 이력 삭제</button>}
+    </section>)}
+    {error&&<p role="alert">다시 시도해 주세요.</p>}</>;
+}
+export function Follow({api,goal,rule,values}:{api:API;goal:Goal;rule:Rule;values:Values}){
+ const [message,show]=useState(""), [busy,wait]=useState(false);
+ if(!goal.id||!goal.track_ids||rule.mode==="indicator"||rule.mode==="information")return null;
+ return <div className="sd-report"><h4>이 목표의 변화 기록</h4>
+ <p>저장된 LAB 성적과 확인한 출결·봉사 조건으로 다시 계산해요. 가정값과 임시 성적은 제외돼요.</p>
+ <button disabled={busy} onClick={async()=>{
+   wait(true);
+   try{
+    const inputs=Object.fromEntries(Object.entries(values).filter(([key])=>["confirmed","semester","absences","late","service"].includes(key)));
+    const {items}=await progress<{items:Item[]}>(api,{action:"follow",goal_id:goal.id,goal_revision:goal.revision,
+     rule_id:rule.id,revision:rule.revision,confirmed:true,inputs});
+    show(items[0]?.pending?"연결했어요. LAB 성적을 확인해 주세요.":"나의 입시에 연결했어요.");
+    window.dispatchEvent(new Event(changed));
+   }catch{show("저장된 성적과 목표, 반영 과목 확인 여부를 확인하세요.");}
+   finally{wait(false);}
+ }}>조건 확인 후 나의 입시에 연결</button>
+ <p role="status">{message}</p></div>;
+}
+export function Official({api}:{api:API}){
+ const [open,toggle]=useState(false),[uid,select]=useState(""),[part,tab]=useState("plan");
+ const [query,search]=useState(""),[skip,page]=useState(0),[data,set]=useState<Catalog>(),[failed,fail]=useState(false);
+ const key=JSON.stringify({action:"catalog",university_id:uid||undefined,query,part,skip});
+ useEffect(()=>{
+   if(!open)return;
+   let alive=true;
+   const timer=setTimeout(()=>progress<Catalog>(api,JSON.parse(key)).then(result=>{if(alive)set(result);})
+     .catch(()=>{if(alive)fail(true);}),200);
+   return ()=>{alive=false;clearTimeout(timer);};
+ },[key,api,open]);
+ function reset(){set(undefined);fail(false);page(0);}
+ return <details onToggle={e=>{reset();toggle(e.currentTarget.open);}}><summary>공식 모집인원 · 반영비율 · 입결</summary>
+ {uid?<><button onClick={()=>{reset();select("");search("");}}>대학 바꾸기</button>
+ <label>자료 구분<select value={part} onChange={e=>{reset();tab(e.target.value);}}>
+ <option value="plan">모집인원</option><option value="ratios">반영비율</option><option value="history">공식 입결</option></select></label>
+ <p>{part==="history"?"공식 발표 당시의 모집단위와 전형별 수치예요.":"2028학년도 시행계획 · 바뀔 수 있어요. 비율만으로 점수를 계산하지 않아요."}</p>
+ <label>학과 또는 전형<input type="search" maxLength={60} value={query} onChange={e=>{reset();search(e.target.value);}}/></label>
+ {data?.items?.slice(0,20).map((r,i)=><div className="sd-report" key={i}><b>{[r.year,r.campus,r.unit].filter(Boolean).join(" · ")}</b><p>{r.phase} {r.track}</p>
+ <p>{r.places!=null&&r.places+"명"} {r.basis} {r.summary}</p>
+ {r.url&&<Source title="공식 자료 확인" url={r.url}/>}</div>)}
+ {data?.items?.length===0&&<p>확인된 자료가 없어요.</p>}
+ {skip>0&&<button onClick={()=>{reset();page(skip-20);}}>이전</button>}
+ {(data?.items?.length??0)>20&&<button onClick={()=>{reset();page(skip+20);}}>다음</button>}</>:
+ <label>대학 선택<select value={uid} onChange={e=>{reset();select(e.target.value);}}>
+ <option value="">대학을 선택하세요</option>{data?.schools?.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>}
+ {failed?<p role="alert">다시 열어 주세요.</p>:!data&&<p>자료를 찾고 있어요.</p>}</details>;
+}

@@ -31,15 +31,15 @@ export function ScoreField({ field, value, hint, readOnly, onChange }: {
   );
 }
 
-export function SchoolImport({ year: admissionYear, rows, apply }: { year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
+export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly }: { achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
   const [chosen, choose] = useState("");
   const years = [...new Set(rows.map(r => r.context.entry_year))].sort((a,b) => b-a);
   const year = chosen || (years.length === 1 ? String(years[0]) : "");
-  const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear);
+  const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly);
   const [edits, set] = useState<Record<number,SchoolScore|null>>({});
   const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
   const incomplete = selected.some(c=>c.scale===5 &&
-    (!c.grade || c.grade>5 || !/^[A-E]$/.test(c.achievement ?? "")));
+    ((!c.grade && !(career && c.kind==="career")) || (c.grade??0)>5 || !/^[A-E]$/.test(c.achievement ?? "")));
   const [confirmed, confirm] = useState(false);
   return (
     <div>
@@ -56,7 +56,7 @@ export function SchoolImport({ year: admissionYear, rows, apply }: { year: numbe
       {courses.length > 0 && <>
         <details open={incomplete || undefined}>
           <summary>반영 후보 {courses.length}과목 확인</summary>
-          {admissionYear===2028 && <p>공통·일반·진로만 선택해 주세요. 융합·체육·예술·과학탐구실험은 제외하고 등급과 성취도를 모두 확인하세요.</p>}
+          {admissionYear===2028 && <p>반영 과목과 필요한 등급·성취도를 확인하세요.</p>}
           {courses.map((c,i)=>{
             const value = i in edits ? edits[i] : c;
             const update = (next:SchoolScore|null)=>{set({...edits,[i]:next});confirm(false);};

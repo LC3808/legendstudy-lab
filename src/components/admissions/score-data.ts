@@ -8,7 +8,7 @@ export const scoreEnabled =
 
 export function admissionAction(action:
   | "search" | "goal_save" | "score" | "compare" | "minimum"
-  | "simulate" | "effect" | "grade_lab" | "exam_lab" | "practice"
+  | "simulate" | "effect" | "grade_lab" | "exam_lab" | "practice" | "refresh" | "home"
 ) {
   if (scoreEnabled) logAnalytics("admission_" + action);
 }
@@ -32,7 +32,9 @@ export type Rule = {
   phase: string;
   track: string;
   scope: string;
-  stage: "guide" | "plan" | "portal";
+  all_subjects?:boolean; achievement_only?:boolean; formula?:string; scale?:number;
+  stage: "statistics" | "guide" | "plan" | "portal";
+  inactive?: boolean; minimum_source?:{url:string};
   note: string;
   source: { url: string; title: string; pages: number[]; section?: string };
   fields: Field[];
@@ -78,6 +80,7 @@ export type Response = {
   scenario?: Result | null;
   target?: Result | null;
   effects: { label: string; delta: number }[];
+  benchmarks?:{label:string;basis:string;page:string;source:string;mine:number;value:number;unit:string;delta:number;lower:boolean}[];
   comparison: { available: boolean; reason: string; value?: number; label?: string; delta?: number };
 };
 export type Draft = Record<string, string>;
@@ -106,7 +109,7 @@ export function valuesFor(fields: Field[], draft: Draft, courses?: SchoolScore[]
   return values;
 }
 
-export function schoolRows(rows: Course[], year: number) {
+export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false) {
   const courses: SchoolScore[] = [];
   const check: string[] = [];
   const outside: string[] = [];
@@ -117,8 +120,8 @@ export function schoolRows(rows: Course[], year: number) {
     const name = v.subject_name;
     const scale = v.scheme === "rank5" ? 5 : v.scheme === "rank9" ? 9 :
       context.curriculum === "2022" ? 5 : context.curriculum === "2015" ? 9 : 0;
-    if ((year === 2028 && /과학탐구실험|융합선택/.test(name.replaceAll(" ", ""))) ||
-        !["국어", "수학", "영어", "사회", "한국사", "과학", "도덕"].includes(subject)) {
+    if ((scaleForRule===5 && /과학탐구실험|융합선택/.test(name.replaceAll(" ", ""))) ||
+        !all && !["국어", "수학", "영어", "사회", "한국사", "과학", "도덕"].includes(subject)) {
       outside.push(name);
       continue;
     }
@@ -127,11 +130,13 @@ export function schoolRows(rows: Course[], year: number) {
       subject: subject === "도덕" ? "사회" : subject, name,
       scale, year: context.grade, term: context.semester,
     };
-    if (!credits || credits < 0 || scale !== (year === 2028 ? 5 : 9) || !context.grade || !context.semester) {
+    if (!credits || credits < 0 || scale !== scaleForRule || !context.grade || !context.semester) {
       check.push(name);
-    } else if (year === 2028 && (v.scheme === "rank5" || v.scheme === "achievement")) {
-      courses.push({ ...base, credits, kind: v.scheme === "rank5" ? "rank" : "career",
+    } else if (scaleForRule===5 && (v.scheme === "rank5" || v.scheme === "achievement")) {
+      courses.push({ ...base, credits, kind: !achievementOnly && v.scheme === "rank5" && String(v.category)!=="career" ? "rank" : "career",
         grade:v.rank_grade, achievement:v.achievement });
+    } else if (achievementOnly && /^[ABC]$/.test(v.achievement??"")) {
+      courses.push({ ...base, credits, kind: "career", achievement: v.achievement });
     } else if (v.scheme === "rank9" && v.rank_grade) {
       courses.push({ ...base, credits, kind: "rank", grade: v.rank_grade });
     } else if (v.scheme === "achievement" && ["A", "B", "C"].includes(v.achievement ?? "")) {

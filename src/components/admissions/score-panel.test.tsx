@@ -109,3 +109,22 @@ it("links a chosen graded attempt to its own analysis and practice",()=>{
   fireEvent.change(screen.getByRole("combobox"),{target:{value:"id?1"}});
   expect(screen.getByText(/맞춤 연습 확인/)).toHaveAttribute("href","/exam-analysis/results/?attempt=id%3F1");
 });
+it("reads only the signed-in owner's recent points and sends no score to analytics",async()=>{
+  rpc.mockImplementation(async(name,{p_request:q})=>{
+    expect(name).toBe("admissions_progress");
+    expect(q).toEqual({action:"recent"});
+    return {data:{items:[{title:"목표 대학",goal_id:"goal",rule_id:"rule",
+      latest:{period:"누적",score:677.6,maximum:700,delta:39.2,time:"2026-12-24T09:00:00Z",minimum:"met",
+        state:"full",refreshed:true,series:[]}}]}};
+  });
+  render(<ScorePanel/>);
+  expect(await screen.findByText(/이전 대비/)).toHaveTextContent("+39.2점");
+  expect(log.mock.calls).toEqual([["admission_refresh"]]);
+});
+it("keeps published grades separate from percentile and score comparisons",()=>{
+  render(<ScoreReport mode="values" mock={false} response={{...response,rule:{...rule,mode:"indicator"},
+    benchmarks:[{basis:"최종등록자 상위80%",page:"27",label:"영어 등급 평균",source:"",mine:2,value:2.35,delta:-0.35,unit:"등급",lower:true}]}}/>);
+  expect(screen.getByText(/차이 -0.35등급/)).toBeVisible();
+  expect(screen.queryByText(/직접 비교할 수 없어요/)).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});

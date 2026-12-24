@@ -7,7 +7,7 @@ export const modes = { values: "현재 성적", scenario: "가정 성적", targe
 export type Mode = keyof typeof modes;
 const states = { full: "해당 정량 산식 완전 환산", partial: "부분 환산", missing: "점수 확인 필요" };
 const statuses = { met: "충족", unmet: "미충족", unknown: "확인 필요", university: "대학 확인 필요", none: "별도 확인" };
-const stage = { guide: "모집요강", plan: "시행계획 · 변경될 수 있어요", portal: "대입정보포털 공개 기준 · 모집요강 확인 필요" };
+const stage = { statistics:"공식 입시 통계",guide: "모집요강", plan: "시행계획 · 변경될 수 있어요", portal: "대입정보포털 공개 기준 · 모집요강 확인 필요" };
 
 export function RuleHeader({ rule }: { rule: Rule }) {
   return (
@@ -15,8 +15,10 @@ export function RuleHeader({ rule }: { rule: Rule }) {
       <p className="sd-kind">{rule.year}학년도 · {rule.phase} · {stage[rule.stage]}</p>
       <h3>{rule.university} {rule.campus} · {rule.track}</h3>
       <p>{rule.scope}</p>
-      <details><summary>공식 반영 방식과 출처</summary>
+      {rule.inactive&&<p>자료 확인용 · 목표 등록 대기</p>}
       {rule.note && <p>{rule.note}</p>}
+      <details><summary>공식 반영 방식과 출처</summary>
+      {rule.minimum_source?.url&&rule.source.url!==rule.minimum_source.url&&<Source title="수능 최저 공식 자료" url={rule.minimum_source.url}/>}
       {rule.revision && <p>산출 기준 버전 · {rule.revision}</p>}
       <Source
         url={rule.source.url}
@@ -99,26 +101,36 @@ export function ScoreReport({ response, mock, mode }: {
   response: Response; mock: boolean; mode: Mode;
 }) {
   const { actual, scenario, target, effects, comparison } = response;
-  const minimumOnly = response.rule.mode === "minimum";
+  const minimumOnly = response.rule.mode?.endsWith("minimum");
+  const info = ["information","indicator"].includes(response.rule.mode??"");
+  const refs=response.benchmarks;
   const projection = mode === "target" ? target : mode === "scenario" ? scenario : null;
   const comparable = comparison.available && comparison.value != null && comparison.delta != null
     && !!comparison.label && actual.state === "full" && actual.score != null && !mock;
   return (
     <div className="sd-report">
-      <h3>{minimumOnly ? "수능 최저 충족 여부" : "나의 환산점수"}</h3>
+      <h3>{info?"공식 기준 확인":minimumOnly ? "수능 최저 충족 여부" : "나의 환산점수"}</h3>
       <p>{mock && "모의고사 기준 · "}{actual.score != null && actual.maximum != null && "같은 전형에서 점수가 높을수록 더 길게 표시해요."}</p>
-      {minimumOnly ? <p>수능 최저 기준만 확인할 수 있어요.</p> : <div className="sd-bars" aria-live="polite">
+      {info?null:minimumOnly ? <p>수능 최저 기준만 확인할 수 있어요.</p> : <div className="sd-bars" aria-live="polite">
         <Score label={modes.values} value={actual} />
         {projection && <Score label={modes[mode]} value={projection} />}
       </div>}
-      <Conditions value={actual} title={modes.values} mock={mock} />
+      {response.rule.mode!=="indicator"&&<Conditions value={actual} title={modes.values} mock={mock} />}
       {projection && <Conditions value={projection} title={modes[mode]} mock={mock} />}
-      <div className="sd-compare">
+      {!minimumOnly && response.rule.mode!=="information" && <div className="sd-compare">
         <h4>공식 입결</h4>
-        {comparable
+        {refs?.length?<><p>{refs[0].basis}</p>
+          {refs.map(r=><div key={r.label}><h4>{r.label}</h4>
+            <p>내 성적 {r.mine}{r.unit}</p>
+            {!r.lower&&<progress aria-label="내 성적" max={r.unit==="점"?700:100} value={r.mine}/>}
+            <p>공식 입결 {r.value}{r.unit}</p>
+            {!r.lower&&<progress aria-label="공식 입결" max={r.unit==="점"?700:100} value={r.value}/>}
+            <p>차이 {r.delta>0?"+":""}{r.delta}{r.unit}{r.lower&&" · 등급은 숫자가 작을수록 좋아요"}</p>
+          </div>)}
+          <Source title={"공식 통계 "+refs[0].page+"쪽"} url={refs[0].source}/></>:response.rule.mode==="indicator"?<p>2026학년도 수능 성적표와 같은 모집단위를 선택해 주세요.</p>:comparable
           ? <p>{comparison.label} · {comparison.value}점<br />현재 성적과 차이 <b>{change(comparison.delta!)}</b></p>
           : <p>직접 비교할 수 없어요. {mock ? "모의고사 성적은 별도로 확인해 주세요." : comparison.reason || "산출 기준과 모집단 확인이 필요해요."}</p>}
-      </div>
+      </div>}
       {!!effects.length && <details className="sd-effect" onToggle={e=>{ if(e.currentTarget.open) admissionAction("effect"); }}>
         <summary>과목별 개선 효과</summary>
         <p>한 항목만 바꿨을 때 이 전형의 환산점수 변화예요. 학습 우선순위는 실제 오답과 함께 살펴보세요.</p>

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth-context";
 import { service, history, type API, type RecordRow } from "../labs/core";
 import type { Course } from "../labs/school";
 import { DataStatus } from "../my/owner-data";
 import { useScope, route } from "./shared";
-import type { Row } from "./model";
+import {Recent,Follow,Official} from "./score-progress";
+import type { Goal, Row } from "./model";
 import {
   admissionAction, scoreEnabled, switchExam, valuesFor, type Draft, type Request,
   type Response, type Rule, type SchoolScore, type Values,
@@ -51,15 +52,15 @@ function useRead<T>(api: API, query: Load | null) {
   return {data,status};
 }
 
-export function ScorePanel({ row }: { row?: Row }) {
+export function ScorePanel({ row,compact,goalIds }: { row?: Row;compact?:boolean;goalIds?:string[] }) {
   const {owner} = useScope();
   const {client,user,status,recoveryActive} = useAuth();
   const api = useMemo(() => client && owner ? service(client,owner) : null, [client,owner]);
   if (!scoreEnabled || !api || recoveryActive || status !== "authenticated" || user?.id !== owner) return null;
-  return <ChooseRule key={[owner,row?.year,row?.university_id,row?.campus_id,row?.unit_id,row?.manual_unit].join(":")} row={row} api={api} />;
+  return <ChooseRule key={[owner,row?.year,row?.university_id,row?.campus_id,row?.unit_id,row?.manual_unit].join(":")} row={row} api={api} compact={compact} goalIds={goalIds} />;
 }
 
-function ChooseRule({api,row}: {api: API;row?:Row}) {
+function ChooseRule({api,row,compact,goalIds}: {api: API;row?:Row;compact?:boolean;goalIds?:string[]}) {
   const [open, expand] = useState(false);
   const [selected, select] = useState<Rule>();
   const [query, search] = useState("");
@@ -71,12 +72,14 @@ function ChooseRule({api,row}: {api: API;row?:Row}) {
   );
   return (
     <div className="sd">
+      {!row && goalIds?.length!==0 && <Recent api={api} compact={compact} goalIds={goalIds}/>}
       <button className="sd-trigger" aria-expanded={open} onClick={()=>expand(!open)}>
         {row ? "나의 환산점수 확인" : "대학별 반영점수 · 공식 전형 찾기"}
         <span aria-hidden>{open?"−":"＋"}</span>
       </button>
       {open && <div className="sd-body">
         {!selected ? <>
+          {!row && <Official api={api}/>}
           <h3>{row ? row.name + " · " + row.year + "학년도" : "공식 성적 반영 방식"}</h3>
           <p>해당하는 캠퍼스·모집단위·전형을 확인하고 선택해 주세요. 목표를 등록하지 않아도 사용할 수 있어요.</p>
           {!row && <label>전형 검색
@@ -86,7 +89,7 @@ function ChooseRule({api,row}: {api: API;row?:Row}) {
           {status}
           {rules?.slice(0,limit).map(rule=>(
             <button className="sd-choice" key={rule.id} onClick={()=>select(rule)}>
-              <small>{rule.year}학년도 · {rule.phase} · {rule.stage === "plan" ? "시행계획" : rule.stage === "guide" ? "모집요강" : "대입정보포털"}</small>
+              <small>{rule.year}학년도 · {rule.phase} · {rule.stage==="statistics"?"공식 입시 통계":rule.stage === "plan" ? "시행계획" : rule.stage === "guide" ? "모집요강" : "대입정보포털"}</small>
               <b>{rule.university} {rule.campus} · {rule.track}</b>
               <span>{rule.scope}</span>
             </button>
@@ -99,7 +102,7 @@ function ChooseRule({api,row}: {api: API;row?:Row}) {
         </> : <>
           <button onClick={()=>select(undefined)}>← 전형 다시 선택</button>
           <RuleHeader rule={selected} />
-          <Calculator key={selected.id} api={api} rule={selected} />
+          <Calculator key={selected.id} api={api} row={row} rule={selected} />
         </>}
         {row?.unit_id && <a href={route(row)+"&tab=outcomes"}>이 모집단위의 공개 입결 보기 →</a>}
       </div>}
@@ -110,7 +113,7 @@ function ChooseRule({api,row}: {api: API;row?:Row}) {
 type Input = { fields: Draft; courses?: SchoolScore[] };
 const empty: Input = { fields:{} };
 
-function Calculator({ api, rule }: {api: API; rule: Rule}) {
+function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
   const [mode, switchTo] = useState<Mode>("values");
   const [inputs, edit] = useState({values:empty,scenario:empty,target:empty});
   const [kind, setKind] = useState<Values["exam_kind"]>("manual");
@@ -129,7 +132,7 @@ function Calculator({ api, rule }: {api: API; rule: Rule}) {
   const changes = valuesFor(rule.fields,selected.fields,selected.courses);
   const projection = mode !== "values" && changes && Object.keys(changes).length ? {[mode]:changes} : {};
   const request = values && changes && !schoolChanged && !examChanged ? {
-    rule_id:rule.id, university_id:rule.university_id,
+    rule_id:rule.id, unit_id:row?.unit_id??undefined, university_id:rule.university_id,
     values:{...values,exam_kind:kind,exam_year:record?.year ?? (kind==="csat"? rule.year-1 : undefined)},
     ...projection
   } : null;
@@ -138,7 +141,7 @@ function Calculator({ api, rule }: {api: API; rule: Rule}) {
     data.rule.year === rule.year && data.rule.campus === rule.campus && data.rule.track === rule.track &&
     data.rule.scope === rule.scope && data.rule.stage === rule.stage && data.rule.revision === rule.revision;
   const logged = useRef(new Set<string>());
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if (!matched || !data) return;
     const once = (event:"score"|"minimum"|"compare")=>{
       if (!logged.current.has(event)) {
@@ -146,6 +149,7 @@ function Calculator({ api, rule }: {api: API; rule: Rule}) {
         admissionAction(event);
       }
     };
+    if(data.benchmarks?.length)once("compare");
     if (data.actual.score != null) once("score");
     if (["met","unmet"].includes(data.actual.minimum.status)) once("minimum");
     if (kind !== "mock" && data.actual.state==="full" && data.comparison.available &&
@@ -164,7 +168,7 @@ function Calculator({ api, rule }: {api: API; rule: Rule}) {
     <>
       <div className="sd-layout">
         <div className="sd-form">
-          <h3>{rule.mode==="minimum" ? "수능 최저 확인" : "성적 시뮬레이션"}</h3>
+          <h3>{rule.mode==="indicator"?"공식 입결 비교":rule.mode==="information"?"전형과 자격 확인":rule.mode?.endsWith("minimum") ? "수능 최저 확인" : "성적 시뮬레이션"}</h3>
           <p>이 화면에서만 계산해요. 저장된 성적과 목표는 바뀌지 않아요.</p>
           <p>현재 성적을 바꾸면 가정·목표 입력이 초기화돼요.</p>
           <div className="ac-line">
@@ -177,10 +181,10 @@ function Calculator({ api, rule }: {api: API; rule: Rule}) {
           {mode==="values" ? <>
             <div className="ac-line">
               {rule.school && <button aria-expanded={load==="school"} onClick={()=>read(load==="school"?undefined:"school")}>내신 LAB 불러오기</button>}
-              {!!rule.fields.length && <button aria-expanded={load==="exam"} onClick={()=>read(load==="exam"?undefined:"exam")}>수능 LAB 불러오기</button>}
+              {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && <button aria-expanded={load==="exam"} onClick={()=>read(load==="exam"?undefined:"exam")}>수능 LAB 불러오기</button>}
             </div>
             {load==="school" && (school.data ?
-              <SchoolImport year={rule.year} rows={school.data} apply={courses=>{
+              <SchoolImport scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
                 rememberSchool(JSON.stringify(school.data));
                 reset({...current,courses,fields:{...current.fields,confirmed:"1"}});
                 read(undefined);
@@ -193,7 +197,7 @@ function Calculator({ api, rule }: {api: API; rule: Rule}) {
                 reset({...current,fields:switchExam(current.fields,fields)});setKind("mock");importExam(row);read(undefined);
               }}/>
               : exams.status)}
-            {!!rule.fields.length && (record ?
+            {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && (record ?
               <div>
                 <b>{record.exam_title} · 모의고사 기준</b>
                 <p>{imported?.sources.join(", ")}</p>
@@ -213,7 +217,7 @@ function Calculator({ api, rule }: {api: API; rule: Rule}) {
           <CourseAdjustments mode={mode} courses={current.courses ?? []} submitted={selected.courses}
             onChange={courses=>update({...selected,courses})}/>
           <div className="sd-fields">
-            {rule.fields.map(field=>
+            {rule.fields.filter(f=>mode==="values"||f.key!=="department").map(field=>
               <ScoreField key={field.key} field={field} value={selected.fields[field.key]}
                 readOnly={mode==="values" && !!record && !!imported?.fields[field.key]}
                 hint={mode!=="values" ? current.fields[field.key] : undefined}
@@ -231,6 +235,7 @@ function Calculator({ api, rule }: {api: API; rule: Rule}) {
         {data && (matched ? <ScoreReport response={data} mock={kind==="mock"} mode={mode} />
           : <p role="alert">공식 기준이 변경됐어요. 새로고침 후 다시 선택해 주세요.</p>)}
       </div>
+      {row && "track_ids" in row && data && matched && values && <Follow api={api} goal={row as Goal} values={values} rule={rule}/>}
       <NextStudy key={record?.exam_id} rows={record ? (exams.data ?? []).filter(x=>x.exam_id===record.exam_id) : []}/>
     </>
   );
