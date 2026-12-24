@@ -32,11 +32,11 @@ export function ScoreField({ field, value, hint, readOnly, onChange }: {
   );
 }
 
-export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule }: { distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
+export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule,historical,relative }: { historical?:boolean;relative?:boolean; distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
   const [chosen, choose] = useState("");
   const years = [...new Set(rows.map(r => r.context.entry_year))].sort((a,b) => b-a);
   const year = chosen || (years.length === 1 ? String(years[0]) : "");
-  const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule);
+  const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule,historical,relative);
   if(split) for(const c of courses)c.category=c.kind==="career"?"career":undefined;
   const [edits, set] = useState<Record<number,SchoolScore|null>>({});
   const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
@@ -65,7 +65,7 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
             const update = (next:SchoolScore|null)=>{set({...edits,[i]:next});confirm(false);};
             return <div key={i}>
               <label className="sd-check">
-                <input type="checkbox" checked={!!value} onChange={e=>update(e.target.checked?c:null)} />
+                <input type="checkbox" disabled={historical} checked={!!value} onChange={e=>update(e.target.checked?c:null)} />
                 고{c.year} {c.term}학기 · {c.subject} · {c.name} · {c.credits}단위
                 {c.scale===9 && (c.kind === "career" ? " · 진로선택 " + c.achievement : " · " + c.grade + "등급")}
               </label>

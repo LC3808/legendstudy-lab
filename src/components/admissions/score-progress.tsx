@@ -68,7 +68,7 @@ export function Follow({api,goal,rule,values,sitting,exam,prior}:{prior?:Record<
  <button disabled={busy} onClick={async()=>{
    wait(true);
    try{
-    const inputs=Object.fromEntries(Object.entries(values).filter(([key])=>rule.school && ["confirmed","semester","absences","late","service","standard_units"].includes(key)));
+    const inputs=Object.fromEntries(Object.entries(values).filter(([key])=>rule.school && ["confirmed","semester","absences","late","service","standard_units",...(rule.mode==="d5region-school"?["department"]:[])].includes(key)));
     const {items}=await progress<{items:Item[]}>(api,{action:"follow",goal_id:goal.id,goal_revision:goal.revision,
      rule_id:rule.id,revision:rule.revision,confirmed:true,inputs,...(sitting&&verified?{supplement:{sitting,marks,verified,...(canShare&&share?{share:true,prior}:{})}}:{})});
     show(items[0]?.pending?"연결했어요. LAB 성적을 확인해 주세요.":"나의 입시에 연결했어요.");

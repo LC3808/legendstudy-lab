@@ -62,7 +62,7 @@ export function ScorePanel({ row,compact,goalIds }: { row?: Row;compact?:boolean
 
 function scope(row?: Row) {
   return row ? {university_id:row.university_id,year:row.year,campus_id:row.campus_id??undefined,
-    unit_id:row.unit_id??undefined, track_ids:"track_ids" in row?(row as Goal).track_ids:undefined} : {};
+    unit_id:row.unit_id??undefined, manual_unit:row.manual_unit??undefined, track_ids:"track_ids" in row?(row as Goal).track_ids:undefined} : {};
 }
 
 function ChooseRule({api,row,compact,goalIds}: {api: API;row?:Row;compact?:boolean;goalIds?:string[]}) {
@@ -131,6 +131,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
   const exams = useRead<RecordRow[]>(api,load==="exam" || record ? "exam" : null);
   const schoolChanged = schoolVersion && schoolVersion !== JSON.stringify(school.data);
   const examChanged = record && examVersion !== JSON.stringify(exams.data?.filter(r=>r.exam_id === record.exam_id));
+  const historical=rule.formula?.startsWith("d5cmp_");
   const current = inputs.values;
   const selected = inputs[mode];
   const values = valuesFor(rule.fields,current.fields,current.courses);
@@ -189,9 +190,9 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
               {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && <button aria-expanded={load==="exam"} onClick={()=>read(load==="exam"?undefined:"exam")}>수능 LAB 불러오기</button>}
             </div>
             {load==="school" && (school.data ?
-              <SchoolImport distributionRule={rule.mode==="d4region-school"} split={rule.formula==="common_split"} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
+              <SchoolImport historical={historical} relative={rule.formula==="relative_mean" && rule.scale===5} distributionRule={rule.mode==="d4region-school"||rule.mode==="d5region-school"} split={rule.formula==="common_split"} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.mode==="d5region-school"||rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
                 rememberSchool(JSON.stringify(school.data));
-                reset({...current,courses,fields:{...current.fields,confirmed:"1"}});
+                reset({...current,courses,fields:{...current.fields,...(historical?{mean:"",same_basis:""}:{confirmed:"1"})}});
                 read(undefined);
               }} />
               : school.status)}
@@ -221,14 +222,18 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
                 </select>
               </label>)}
           </> : <p>바꿀 과목만 조정하세요. 입력하지 않은 항목은 현재 성적을 사용해요.</p>}
-          <CourseAdjustments mode={mode} courses={current.courses ?? []} submitted={selected.courses}
-            onChange={courses=>update({...selected,courses})}/>
+          {historical && <>
+            <p>{current.courses?"내신으로 자동 계산해요. 같은 학년도 성적과 반영 학기가 모두 필요해요.":"지원 당시 9등급제 내신을 불러오거나 공식 산출값을 직접 입력하세요."}</p>
+            {current.courses && <button onClick={()=>{rememberSchool("");reset({fields:{...current.fields,same_basis:""}});}}>공식 산출값 직접 입력으로 변경</button>}
+          </>}
+          {!historical && <CourseAdjustments mode={mode} courses={current.courses ?? []} submitted={selected.courses}
+            onChange={courses=>update({...selected,courses})}/>}
           <div className="sd-fields">
-            {rule.fields.filter(f=>mode==="values"||f.key!=="department").map(field=>
+            {rule.fields.filter(f=>(mode==="values"||f.key!=="department") && !(historical && current.courses && f.key==="mean")).map(field=>
               <ScoreField key={field.key} field={field} value={selected.fields[field.key]}
                 readOnly={mode==="values" && !!record && !!imported?.fields[field.key]}
                 hint={mode!=="values" ? current.fields[field.key] : undefined}
-                onChange={v=>update({...selected,fields:{...selected.fields,...(["department","mean"].includes(field.key)?{same_basis:""}:{}),[field.key]:v}})} />)}
+                onChange={v=>update({...selected,fields:{...selected.fields,...(["department","mean","series"].includes(field.key)?{same_basis:""}:{}),[field.key]:v}})} />)}
           </div>
           {mode!=="values" && <div className="ac-line">
             <button onClick={()=>switchTo("values")}>현재 성적 복귀</button>

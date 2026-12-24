@@ -42,6 +42,7 @@ export type Rule = {
   school: boolean;
 };
 export type SchoolScore = {
+  entry_year?:number; raw?:number; mean?:number;
   category?:string;
   distribution?:Record<string,number>;
   subject: string;
@@ -115,7 +116,7 @@ export function valuesFor(fields: Field[], draft: Draft, courses?: SchoolScore[]
   return values;
 }
 
-export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false,distributionRule=false) {
+export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false,distributionRule=false,historical=false,relative=false) {
   const courses: SchoolScore[] = [];
   const check: string[] = [];
   const outside: string[] = [];
@@ -134,6 +135,9 @@ export function schoolRows(rows: Course[], year: number, all=false, scaleForRule
     }
     const credits = v.credits ?? v.units;
     const base = {
+      ...(historical?{entry_year:context.entry_year}:{}),
+      ...(relative && typeof v.raw_score==="number"?{raw:v.raw_score}:{}),
+      ...(relative && typeof v.mean==="number"?{mean:v.mean}:{}),
       ...(v.achievement_distribution && typeof v.achievement_distribution==="object" ?
         {distribution:v.achievement_distribution as Record<string,number>} : {}),
       category:typeof v.category==="string"?v.category:undefined, subject: subject === "도덕" ? "사회" : subject, name,

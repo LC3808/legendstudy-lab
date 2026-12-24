@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { admissionAction } from "./score-data";
+import { admissionAction, scoreEnabled } from "./score-data";
 import { assertOwner } from "@/lib/my/data";
 import { useAuth } from "../auth-context";
 import {
@@ -40,6 +40,11 @@ export function GoalEditor({
     [busy, wait] = useState(false);
   const [choice, choose] = useState(row.unit || "");
   const base = { p_university_id: row.university_id, p_year: year };
+  const options = useRpc<{units:string[]}>("score",scoreEnabled && !unit ? {
+    p_request:{action:"units",university_id:row.university_id,year,campus_id:campus||undefined}
+  }:null);
+  const matching = options.data?.units?.filter(name=>name.includes(manual.trim())) ?? [];
+  const drafts=useRef(new Map<number,string>());
   const uni = useRpc<Uni>("university_detail", base);
   const list = useRpc<Row[]>("search", {
     ...base,
@@ -136,6 +141,9 @@ export function GoalEditor({
           <Year
             year={year}
             onChange={(n) => {
+              drafts.current.set(year,manual);
+              setManual(drafts.current.get(n)??"");
+              setCampus("");
               setYear(n);
               clear();
             }}
@@ -209,6 +217,7 @@ export function GoalEditor({
             )}
           </div>
           {!unit ? (
+            <>
             <label>
               직접 입력 · 미확인 (선택)
               <input
@@ -217,6 +226,17 @@ export function GoalEditor({
                 maxLength={120}
               />
             </label>
+            {!!options.data?.units?.length && <>
+              <p>{year===2028?"시행계획 기준 · 변경될 수 있어요.":"학과명을 선택한 뒤 전형을 확인하세요."}</p>
+              {matching.includes(manual.trim()) ? <p>분석할 수 있는 모집단위예요. 캠퍼스와 전형은 따로 확인하세요.</p> :
+               !matching.length ? <p>일치하는 분석 자료가 없어요. 입력한 이름은 그대로 저장할 수 있어요.</p> :
+               <>
+                {matching.length>6 && <p>분석 가능한 모집단위 {matching.length}개 · 이름을 입력하면 좁혀져요.</p>}
+                <div className="ac-line">{matching.slice(0,6).map(name=>
+                  <button key={name} type="button" onClick={()=>setManual(name)}>{name}</button>)}</div>
+               </>}
+            </>}
+            </>
           ) : (
             <>
               {detail.status}
