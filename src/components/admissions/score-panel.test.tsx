@@ -64,6 +64,9 @@ it("retains credits, term and achievement, excludes out-of-scope subjects and se
   expect(result.outside).toEqual(["과학탐구실험"]);
   const unranked={...row,values:{...row.values,category:"convergence",rank_grade:undefined}};
   const career={...row,context:{...row.context,curriculum:"2015"},values:{...row.values,scheme:"rank9",category:"career"}};
+  const counted={...unranked,values:{...unranked.values,enrollment_count:1}};
+  expect(schoolRows([counted],2028,false,5,false,true).courses[0]).not.toHaveProperty("enrollment");
+  expect(schoolRows([counted],2028,false,5,false,true,false,false,true).courses[0]).toHaveProperty("enrollment",1);
   expect(schoolRows([unranked],2028,false,5,false,true).courses[0]).toMatchObject({kind:"career",grade:undefined});
   expect(schoolRows([career],2027,false,9,false,true).courses[0]).toMatchObject({kind:"career",grade:2});
 });

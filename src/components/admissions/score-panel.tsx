@@ -131,6 +131,8 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
   const exams = useRead<RecordRow[]>(api,load==="exam" || record ? "exam" : null);
   const schoolChanged = schoolVersion && schoolVersion !== JSON.stringify(school.data);
   const examChanged = record && examVersion !== JSON.stringify(exams.data?.filter(r=>r.exam_id === record.exam_id));
+  const rankOnly=rule.scale===5 && ["credit_trunc","equal_groups","rank_absence","credit_minimum","rank_intervals","category_split5","attendance_credit"].includes(rule.formula??"");
+  const split=["common_split","choice_matrix","category_split5"].includes(rule.formula??"");
   const historical=rule.formula?.startsWith("d5cmp_");
   const current = inputs.values;
   const selected = inputs[mode];
@@ -190,7 +192,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
               {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && <button aria-expanded={load==="exam"} onClick={()=>read(load==="exam"?undefined:"exam")}>수능 LAB 불러오기</button>}
             </div>
             {load==="school" && (school.data ?
-              <SchoolImport graduatingOnly={rule.formula==="d5cmp_sg"} historical={historical} relative={rule.formula==="relative_mean" && rule.scale===5} distributionRule={rule.mode==="d4region-school"||rule.mode==="d5region-school"} split={rule.formula==="common_split"} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.mode==="d5region-school"||rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
+              <SchoolImport confirmation={rule.fields.find(f=>f.key==="confirmed")?.label} rankOnly={rankOnly} enrollment={rule.formula==="choice_matrix"||rule.formula==="career_four"} graduatingOnly={["d5cmp_sg","d5cmp_sg23","d5cmp_hy23"].includes(rule.formula??"")||(rule.formula==="d5cmp_korea" && rule.year===2024)} historical={historical} relative={rule.formula==="relative_mean" && rule.scale===5} distributionRule={rule.mode==="d4region-school"||["d5region-school","d6school","d6focus"].includes(rule.mode??"")} split={split} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={["d5region-school","d6school","d6focus"].includes(rule.mode??"")||rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
                 rememberSchool(JSON.stringify(school.data));
                 reset({...current,courses,fields:{...current.fields,...(historical?{mean:"",same_basis:""}:{confirmed:"1"})}});
                 read(undefined);
@@ -247,7 +249,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
         {data && (matched ? <ScoreReport response={data} mock={kind==="mock"} mode={mode} />
           : <p role="alert">공식 기준이 변경됐어요. 새로고침 후 다시 선택해 주세요.</p>)}
       </div>
-      {row && "track_ids" in row && data && matched && values && rule.formula!=="common_split" && <Follow prior={imported?.reuse?.sitting?.token===data.sitting?.token?imported?.reuse?.marks:undefined} key={JSON.stringify(request)} sitting={record && record.exam_id===data.sitting?.id && (record.attempt_id?"자동채점":"직접 기록")===data.sitting?.origin?data.sitting:undefined} exam={record?.exam_title} api={api} goal={row as Goal} values={values} rule={rule}/>}
+      {row && "track_ids" in row && data && matched && values && !split && <Follow prior={imported?.reuse?.sitting?.token===data.sitting?.token?imported?.reuse?.marks:undefined} key={JSON.stringify(request)} sitting={record && record.exam_id===data.sitting?.id && (record.attempt_id?"자동채점":"직접 기록")===data.sitting?.origin?data.sitting:undefined} exam={record?.exam_title} api={api} goal={row as Goal} values={values} rule={rule}/>}
       <NextStudy key={record?.exam_id} rows={record ? (exams.data ?? []).filter(x=>x.exam_id===record.exam_id) : []}/>
     </>
   );
