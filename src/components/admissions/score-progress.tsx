@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import type {API} from "../labs/core";
-import {admissionAction, type Rule, type Values} from "./score-data";
+import {admissionAction, type Rule, type Sitting, type Values} from "./score-data";
 import type {Goal} from "./model";
 import {Source} from "./shared";
 
@@ -34,7 +34,7 @@ export function Recent({api,compact,goalIds}:{api:API;compact?:boolean;goalIds?:
      <h3>{title}</h3>
      {!a?<p>재계산 대기 · LAB 성적과 반영 조건을 확인하세요.</p>:<>
        {a.score!=null?<b>{a.score}{a.maximum!=null?" / "+a.maximum:""}점 {a.state==="partial"&&" · 부분 환산"}</b>:
-         a.parts?.slice(0,2).map(p=><p key={p.label}>{p.label} {p.value}점</p>)}
+         a.parts?.slice(0,2).map(p=><p key={p.label}>{p.label} {p.value}{p.label.endsWith("학점")?"학점":"점"}</p>)}
        {a.delta!=null&&<strong> · 이전 대비 {a.delta>0?"+":""}{a.delta}점</strong>}
        {a.minimum!=="none"&&<p>수능 최저 {a.minimum==="met"?"충족":a.minimum==="unmet"?"미충족":"확인 필요"}</p>}
        <p>{a.period} · {a.time.slice(0,10)}</p>
@@ -50,22 +50,27 @@ export function Recent({api,compact,goalIds}:{api:API;compact?:boolean;goalIds?:
     </section>)}
     {error&&<p role="alert">다시 시도해 주세요.</p>}</>;
 }
-export function Follow({api,goal,rule,values}:{api:API;goal:Goal;rule:Rule;values:Values}){
+export function Follow({api,goal,rule,values,sitting,exam}:{api:API;goal:Goal;rule:Rule;values:Values;sitting?:Sitting;exam?:string}){
+ const [verified,confirm]=useState(false);
+ const marks=Object.fromEntries(Object.entries(values).filter(([key])=>"ko math inq1 inq2 ko_max math_max inq1_max inq2_max math_kind inq1_kind inq2_kind type1 type2".split(" ").includes(key)));
+ const hasMarks=Object.keys(marks).length>0;
  const [message,show]=useState(""), [busy,wait]=useState(false);
  if(!goal.id||!goal.track_ids||rule.mode==="indicator"||rule.mode==="information")return null;
  return <div className="sd-report"><h4>이 목표의 변화 기록</h4>
  <p>저장된 LAB 성적과 확인한 출결·봉사 조건으로 다시 계산해요. 가정값과 임시 성적은 제외돼요.</p>
+ {rule.phase==="정시" && hasMarks && (sitting?<label><input type="checkbox" disabled={busy} checked={verified} onChange={e=>confirm(e.target.checked)}/>{exam} 성적표와 일치해요. 직접 보충한 점수와 과목 조건을 이 목표에 저장해요.</label>
+ :<p>보충 점수를 저장하려면 수능 LAB의 가장 최근 시험을 선택하세요.</p>)}
  <button disabled={busy} onClick={async()=>{
    wait(true);
    try{
-    const inputs=Object.fromEntries(Object.entries(values).filter(([key])=>["confirmed","semester","absences","late","service"].includes(key)));
+    const inputs=Object.fromEntries(Object.entries(values).filter(([key])=>rule.school && ["confirmed","semester","absences","late","service","standard_units"].includes(key)));
     const {items}=await progress<{items:Item[]}>(api,{action:"follow",goal_id:goal.id,goal_revision:goal.revision,
-     rule_id:rule.id,revision:rule.revision,confirmed:true,inputs});
+     rule_id:rule.id,revision:rule.revision,confirmed:true,inputs,...(sitting&&verified?{supplement:{sitting,marks,verified}}:{})});
     show(items[0]?.pending?"연결했어요. LAB 성적을 확인해 주세요.":"나의 입시에 연결했어요.");
     window.dispatchEvent(new Event(changed));
    }catch{show("저장된 성적과 목표, 반영 과목 확인 여부를 확인하세요.");}
    finally{wait(false);}
- }}>조건 확인 후 나의 입시에 연결</button>
+ }}>{verified?"보충 성적 저장 후 연결":"조건 확인 후 나의 입시에 연결"}</button>
  <p role="status">{message}</p></div>;
 }
 export function Official({api}:{api:API}){

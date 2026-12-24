@@ -33,7 +33,8 @@ export type Rule = {
   track: string;
   scope: string;
   all_subjects?:boolean; achievement_only?:boolean; formula?:string; scale?:number;
-  stage: "statistics" | "guide" | "plan" | "portal";
+  basis_kind?: "manual" | "csat";
+  stage: "draft" | "faq" | "statistics" | "guide" | "plan" | "portal";
   inactive?: boolean; minimum_source?:{url:string};
   note: string;
   source: { url: string; title: string; pages: number[]; section?: string };
@@ -41,6 +42,7 @@ export type Rule = {
   school: boolean;
 };
 export type SchoolScore = {
+  category?:string;
   subject: string;
   name: string;
   kind: "rank" | "career";
@@ -74,13 +76,15 @@ export type Result = {
   eligibility: { status: Status | "university"; message: string };
   delta: number | null;
 };
+export type Sitting = {id:string;origin:string;token:string};
 export type Response = {
+  sitting?: Sitting;
   rule: Rule;
   actual: Result;
   scenario?: Result | null;
   target?: Result | null;
   effects: { label: string; delta: number }[];
-  benchmarks?:{label:string;basis:string;page:string;source:string;mine:number;value:number;unit:string;delta:number;lower:boolean}[];
+  benchmarks?:{label:string;basis:string;page:string|null;source:string;mine:number;value:number;unit:string;delta:number;lower:boolean}[];
   comparison: { available: boolean; reason: string; value?: number; label?: string; delta?: number };
 };
 export type Draft = Record<string, string>;
@@ -127,7 +131,7 @@ export function schoolRows(rows: Course[], year: number, all=false, scaleForRule
     }
     const credits = v.credits ?? v.units;
     const base = {
-      subject: subject === "도덕" ? "사회" : subject, name,
+      category:typeof v.category==="string"?v.category:undefined, subject: subject === "도덕" ? "사회" : subject, name,
       scale, year: context.grade, term: context.semester,
     };
     if (!credits || credits < 0 || scale !== scaleForRule || !context.grade || !context.semester) {
@@ -178,6 +182,6 @@ export function examFields(rows: RecordRow[], examId: string, fields: Field[]) {
 
 export function switchExam(draft: Draft, grades: Draft) {
   const nonExam = Object.entries(draft).filter(([key]) =>
-    !/^(g_.*|ko|math|inq[12]|type[12]|english|history|required|science|calculus)$/.test(key));
+    !/^(g_.*|ko|math|inq[12]|type[12]|english|history|required|science|calculus|converted[12]|table_ok|math_kind|inq[12]_kind|subjects_ok|sat|(?:ko|math|inq[12])_max|mean|same_basis)$/.test(key));
   return {...Object.fromEntries(nonExam), ...grades};
 }

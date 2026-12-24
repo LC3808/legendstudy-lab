@@ -31,14 +31,15 @@ export function ScoreField({ field, value, hint, readOnly, onChange }: {
   );
 }
 
-export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly }: { achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
+export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly, split }: { split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
   const [chosen, choose] = useState("");
   const years = [...new Set(rows.map(r => r.context.entry_year))].sort((a,b) => b-a);
   const year = chosen || (years.length === 1 ? String(years[0]) : "");
   const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly);
+  if(split) for(const c of courses)c.category=c.kind==="career"?"career":undefined;
   const [edits, set] = useState<Record<number,SchoolScore|null>>({});
   const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
-  const incomplete = selected.some(c=>c.scale===5 &&
+  const incomplete = (split && selected.some(c=>!c.category)) || selected.some(c=>c.scale===5 &&
     ((!c.grade && !(career && c.kind==="career")) || (c.grade??0)>5 || !/^[A-E]$/.test(c.achievement ?? "")));
   const [confirmed, confirm] = useState(false);
   return (
@@ -54,6 +55,7 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
       {!!outside.length && <p>교과 분류 확인 또는 반영 제외 · {outside.join(", ")}</p>}
       {!!check.length && <p>등급·이수단위 확인 필요 · {check.join(", ")}</p>}
       {courses.length > 0 && <>
+        {split&&<p>학생부를 보고 공통과목과 일반선택을 구분해 주세요. 이 구분은 이번 계산에만 반영되며 홈에서 자동으로 갱신되지 않아요.</p>}
         <details open={incomplete || undefined}>
           <summary>반영 후보 {courses.length}과목 확인</summary>
           {admissionYear===2028 && <p>반영 과목과 필요한 등급·성취도를 확인하세요.</p>}
@@ -66,6 +68,10 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
                 고{c.year} {c.term}학기 · {c.subject} · {c.name} · {c.credits}단위
                 {c.scale===9 && (c.kind === "career" ? " · 진로선택 " + c.achievement : " · " + c.grade + "등급")}
               </label>
+              {split && value && c.kind==="rank" && <label>과목 구분
+                <select value={value.category??""} onChange={e=>update({...value,category:e.target.value})}>
+                  <option value="" disabled>선택</option><option value="common">공통과목</option><option value="general">일반선택</option>
+                </select></label>}
               {value && c.scale===5 && <CourseFields value={value} onChange={update} />}
             </div>;
           })}

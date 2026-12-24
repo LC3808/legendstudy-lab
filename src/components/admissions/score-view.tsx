@@ -7,7 +7,7 @@ export const modes = { values: "현재 성적", scenario: "가정 성적", targe
 export type Mode = keyof typeof modes;
 const states = { full: "해당 정량 산식 완전 환산", partial: "부분 환산", missing: "점수 확인 필요" };
 const statuses = { met: "충족", unmet: "미충족", unknown: "확인 필요", university: "대학 확인 필요", none: "별도 확인" };
-const stage = { statistics:"공식 입시 통계",guide: "모집요강", plan: "시행계획 · 변경될 수 있어요", portal: "대입정보포털 공개 기준 · 모집요강 확인 필요" };
+const stage = { draft:"모집요강(안) · 확정 전",faq:"입학처 자주 묻는 질문", statistics:"공식 입시 통계",guide: "모집요강", plan: "시행계획 · 변경될 수 있어요", portal: "대입정보포털 공개 기준 · 모집요강 확인 필요" };
 
 export function RuleHeader({ rule }: { rule: Rule }) {
   return (
@@ -61,7 +61,7 @@ function Score({ label, value }: { label: string; value: Result }) {
           <summary>교과·영역별 반영점수</summary>
           <dl>{value.parts.map((part, i) => (
             <div key={part.label + i}>
-              <dt>{part.label}</dt><dd>{part.value}점</dd>
+              <dt>{part.label}</dt><dd>{part.value}{part.label.endsWith("학점")?"학점":"점"}</dd>
             </div>
           ))}</dl>
         </details>
@@ -127,7 +127,7 @@ export function ScoreReport({ response, mock, mode }: {
             {!r.lower&&<progress aria-label="공식 입결" max={r.unit==="점"?700:100} value={r.value}/>}
             <p>차이 {r.delta>0?"+":""}{r.delta}{r.unit}{r.lower&&" · 등급은 숫자가 작을수록 좋아요"}</p>
           </div>)}
-          <Source title={"공식 통계 "+refs[0].page+"쪽"} url={refs[0].source}/></>:response.rule.mode==="indicator"?<p>2026학년도 수능 성적표와 같은 모집단위를 선택해 주세요.</p>:comparable
+          <Source title={refs[0].page?"공식 통계 "+refs[0].page+"쪽":"공식 통계 확인"} url={refs[0].source}/></>:response.rule.mode==="indicator"?<p>{response.rule.basis_kind?"성적 기준과 모집단위를 확인하고 일치 여부를 선택하세요.":"2026학년도 수능 성적표와 같은 모집단위를 선택해 주세요."}</p>:comparable
           ? <p>{comparison.label} · {comparison.value}점<br />현재 성적과 차이 <b>{change(comparison.delta!)}</b></p>
           : <p>직접 비교할 수 없어요. {mock ? "모의고사 성적은 별도로 확인해 주세요." : comparison.reason || "산출 기준과 모집단 확인이 필요해요."}</p>}
       </div>}

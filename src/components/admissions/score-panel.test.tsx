@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Course } from "../labs/school";
 import type { RecordRow } from "../labs/core";
 import { examFields, schoolRows, switchExam, valuesFor, type Field } from "./score-data";
+import { SchoolImport } from "./score-input";
 import { ScorePanel } from "./score-panel";
 import { ScoreReport, NextStudy } from "./score-view";
 
@@ -40,7 +41,7 @@ beforeEach(()=>{
 it("keeps zero, rejects invalid numeric drafts, sends neither extra fields nor blank scores",()=>{
   expect(valuesFor(fields,{ko:"0",english:"",extra:"4"})).toEqual({ko:0});
   for(const english of ["0","3.5","10","Infinity","1e0"]) expect(valuesFor(fields,{english})).toBeNull();
-  expect(switchExam({ko:"180",type1:"0",semester:"1",g_math:"5"},{english:"1"}))
+  expect(switchExam({ko:"180",type1:"0",inq2_kind:"1",converted1:"42.5",table_ok:"1",ko_max:"142",same_basis:"1",mean:"2.1",semester:"1",g_math:"5"},{english:"1"}))
     .toEqual({semester:"1",english:"1"});
 });
 it("uses only confirmed single grades from the selected exam and never treats raw points as standard",()=>{
@@ -54,11 +55,11 @@ it("uses only confirmed single grades from the selected exam and never treats ra
   expect(examFields(rows,"b",fields).draft).toEqual({english:"4"});
 });
 it("retains credits, term and achievement, excludes out-of-scope subjects and separates grade scales",()=>{
-  const row={context:{grade:1,semester:2,curriculum:"2022"},
-    values:{subject_name:"공통수학",subject_group:"수학",scheme:"rank5",rank_grade:2,achievement:"B",credits:3}} as Course;
+  const row:Course={id:"test",revision:1,context:{entry_year:2025,academic_year:2025,grade:1,semester:2,curriculum:"2022"},
+    values:{category:"common",subject_name:"공통수학",subject_group:"수학",scheme:"rank5",rank_grade:2,achievement:"B",credits:3}};
   expect(schoolRows([row],2027).check).toEqual(["공통수학"]);
   const result=schoolRows([row,{...row,values:{...row.values,subject_name:"과학탐구실험"}}],2028);
-  expect(result.courses).toEqual([{name:"공통수학",subject:"수학",kind:"rank",scale:5,
+  expect(result.courses).toEqual([{category:"common",name:"공통수학",subject:"수학",kind:"rank",scale:5,
     year:1,term:2,credits:3,grade:2,achievement:"B"}]);
   expect(result.outside).toEqual(["과학탐구실험"]);
 });
@@ -127,4 +128,21 @@ it("keeps published grades separate from percentile and score comparisons",()=>{
   expect(screen.getByText(/차이 -0.35등급/)).toBeVisible();
   expect(screen.queryByText(/직접 비교할 수 없어요/)).toBeNull();
   expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("does not infer a general elective from a combined common/general LAB row",()=>{
+  const apply=vi.fn();
+  const row:Course={id:"rank",revision:1,context:{entry_year:2024,academic_year:2024,grade:1,semester:2,curriculum:"2015"},
+    values:{category:"general",subject_name:"국어",subject_group:"국어",scheme:"rank9",rank_grade:2,credits:3}};
+  const view=render(<SchoolImport split rows={[row]} year={2027} apply={apply}/>);
+  const confirm=view.getByLabelText(/해당 학기/);
+  const submit=view.getByText("확인한 내신 반영");
+  fireEvent.click(confirm);
+  fireEvent.click(submit);
+  expect(apply).not.toHaveBeenCalled();
+  fireEvent.change(view.getByLabelText(/과목 구분/),{target:{value:"common"}});
+  fireEvent.click(confirm);
+  fireEvent.click(submit);
+  expect(apply.mock.calls[0][0][0].category).toBe("common");
+  expect(row.values.category).toBe("general");
 });

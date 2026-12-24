@@ -89,7 +89,7 @@ function ChooseRule({api,row,compact,goalIds}: {api: API;row?:Row;compact?:boole
           {status}
           {rules?.slice(0,limit).map(rule=>(
             <button className="sd-choice" key={rule.id} onClick={()=>select(rule)}>
-              <small>{rule.year}학년도 · {rule.phase} · {rule.stage==="statistics"?"공식 입시 통계":rule.stage === "plan" ? "시행계획" : rule.stage === "guide" ? "모집요강" : "대입정보포털"}</small>
+              <small>{rule.year}학년도 · {rule.phase} · {rule.stage==="faq"?"입학처 FAQ":rule.stage==="draft"?"모집요강(안)":rule.stage==="statistics"?"공식 입시 통계":rule.stage === "plan" ? "시행계획" : rule.stage === "guide" ? "모집요강" : "대입정보포털"}</small>
               <b>{rule.university} {rule.campus} · {rule.track}</b>
               <span>{rule.scope}</span>
             </button>
@@ -170,21 +170,21 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
         <div className="sd-form">
           <h3>{rule.mode==="indicator"?"공식 입결 비교":rule.mode==="information"?"전형과 자격 확인":rule.mode?.endsWith("minimum") ? "수능 최저 확인" : "성적 시뮬레이션"}</h3>
           <p>이 화면에서만 계산해요. 저장된 성적과 목표는 바뀌지 않아요.</p>
-          <p>현재 성적을 바꾸면 가정·목표 입력이 초기화돼요.</p>
+          {!rule.basis_kind && <><p>현재 성적을 바꾸면 가정·목표 입력이 초기화돼요.</p>
           <div className="ac-line">
             {(Object.keys(modes) as Mode[]).map(m=>
               <button key={m} aria-pressed={m===mode}
                 onClick={()=>{if (m!==mode && m!=="values") admissionAction("simulate");switchTo(m);read(undefined);}}>
                 {modes[m]}
               </button>)}
-          </div>
+          </div></>}
           {mode==="values" ? <>
             <div className="ac-line">
               {rule.school && <button aria-expanded={load==="school"} onClick={()=>read(load==="school"?undefined:"school")}>내신 LAB 불러오기</button>}
               {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && <button aria-expanded={load==="exam"} onClick={()=>read(load==="exam"?undefined:"exam")}>수능 LAB 불러오기</button>}
             </div>
             {load==="school" && (school.data ?
-              <SchoolImport scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
+              <SchoolImport split={rule.formula==="common_split"} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
                 rememberSchool(JSON.stringify(school.data));
                 reset({...current,courses,fields:{...current.fields,confirmed:"1"}});
                 read(undefined);
@@ -197,7 +197,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
                 reset({...current,fields:switchExam(current.fields,fields)});setKind("mock");importExam(row);read(undefined);
               }}/>
               : exams.status)}
-            {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && (record ?
+            {(rule.basis_kind==="csat"||rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key))) && (record ?
               <div>
                 <b>{record.exam_title} · 모의고사 기준</b>
                 <p>{imported?.sources.join(", ")}</p>
@@ -221,7 +221,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
               <ScoreField key={field.key} field={field} value={selected.fields[field.key]}
                 readOnly={mode==="values" && !!record && !!imported?.fields[field.key]}
                 hint={mode!=="values" ? current.fields[field.key] : undefined}
-                onChange={v=>update({...selected,fields:{...selected.fields,[field.key]:v}})} />)}
+                onChange={v=>update({...selected,fields:{...selected.fields,...(["department","mean"].includes(field.key)?{same_basis:""}:{}),[field.key]:v}})} />)}
           </div>
           {mode!=="values" && <div className="ac-line">
             <button onClick={()=>switchTo("values")}>현재 성적 복귀</button>
@@ -235,7 +235,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
         {data && (matched ? <ScoreReport response={data} mock={kind==="mock"} mode={mode} />
           : <p role="alert">공식 기준이 변경됐어요. 새로고침 후 다시 선택해 주세요.</p>)}
       </div>
-      {row && "track_ids" in row && data && matched && values && <Follow api={api} goal={row as Goal} values={values} rule={rule}/>}
+      {row && "track_ids" in row && data && matched && values && rule.formula!=="common_split" && <Follow key={JSON.stringify(request)} sitting={record && record.exam_id===data.sitting?.id && (record.attempt_id?"자동채점":"직접 기록")===data.sitting?.origin?data.sitting:undefined} exam={record?.exam_title} api={api} goal={row as Goal} values={values} rule={rule}/>}
       <NextStudy key={record?.exam_id} rows={record ? (exams.data ?? []).filter(x=>x.exam_id===record.exam_id) : []}/>
     </>
   );
