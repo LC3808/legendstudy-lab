@@ -135,7 +135,7 @@ export function schoolRows(rows: Course[], year: number, all=false, scaleForRule
     }
     const credits = v.credits ?? v.units;
     const base = {
-      ...(enrollment && typeof v.enrollment_count==="number"?{enrollment:v.enrollment_count}:{}),
+      ...(enrollment && (!historical || v.category!=="career") && typeof v.enrollment_count==="number"?{enrollment:v.enrollment_count}:{}),
       ...(historical?{entry_year:context.entry_year}:{}),
       ...(relative && typeof v.raw_score==="number"?{raw:v.raw_score}:{}),
       ...(relative && typeof v.mean==="number"?{mean:v.mean}:{}),

@@ -70,6 +70,18 @@ it("retains credits, term and achievement, excludes out-of-scope subjects and se
   expect(schoolRows([unranked],2028,false,5,false,true).courses[0]).toMatchObject({kind:"career",grade:undefined});
   expect(schoolRows([career],2027,false,9,false,true).courses[0]).toMatchObject({kind:"career",grade:2});
 });
+it("requires enrollment for historic ranked courses only",()=>{
+  const row:Course={id:"first",revision:1,context:{entry_year:2022,academic_year:2022,grade:1,semester:2,curriculum:"2015"},
+    values:{category:"general",subject_name:"독서",subject_group:"국어",scheme:"rank9",rank_grade:2,credits:3}};
+  const apply=vi.fn();
+  const view=render(<SchoolImport year={2025} historical enrollment graduatingOnly rows={[row]} apply={apply}/>);
+  expect(screen.getByText(/소인수 과목/)).toBeVisible();
+  expect(screen.getByText("확인한 내신 반영")).toBeDisabled();
+  const counted={...row, values:{...row.values,enrollment_count:8}};
+  view.rerender(<SchoolImport year={2025} historical enrollment graduatingOnly rows={[counted]} apply={apply}/>);
+  expect(screen.queryByText(/소인수 과목/)).toBeNull();
+  expect(schoolRows([counted],2025,false,9,false,false,true,false,true).courses[0]).toMatchObject({enrollment:8,entry_year:2022});
+});
 it("checks admission cohorts before historical import and omits superseded records",()=>{
   const old:Course={id:"first",revision:1,context:{entry_year:2022,academic_year:2022,grade:1,semester:2,curriculum:"2015"},
     values:{category:"career",subject_name:"수학",subject_group:"수학",scheme:"rank9",rank_grade:2,achievement:"B",credits:3}};

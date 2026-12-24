@@ -44,7 +44,9 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
   if(split) for(const c of courses)if(c.category!=="convergence")c.category=c.kind==="career"?"career":undefined;
   const [edits, set] = useState<Record<number,SchoolScore|null>>({});
   const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
-  const incomplete = (split && selected.some(c=>!c.category)) || selected.some(c=>c.scale===5 &&
+  const missingEnrollment = historical && enrollment && selected.some(c =>
+    c.kind==="rank" && !(c.year===3 && c.term===2) && (!Number.isInteger(c.enrollment) || (c.enrollment??0)<1));
+  const incomplete = missingEnrollment || (split && selected.some(c=>!c.category)) || selected.some(c=>c.scale===5 &&
     ((!c.grade && !(career && c.kind==="career")) || (c.grade??0)>5 || (!rankOnly && !/^[A-E]$/.test(c.achievement ?? ""))));
   const [confirmed, confirm] = useState(false);
   return (
@@ -61,6 +63,7 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
       {!!outside.length && <p>교과 분류 확인 또는 반영 제외 · {outside.join(", ")}</p>}
       {!!check.length && <p>등급·이수단위 확인 필요 · {check.join(", ")}</p>}
       {courses.length > 0 && <>
+        {missingEnrollment && <p>소인수 과목 보정을 위해 내신 LAB에서 석차등급 과목의 수강자 수를 입력해 주세요.</p>}
         {rankOnly&&<p>석차등급이 있는 과목만 반영해요. 반영 학기와 등급을 확인하세요.</p>}
         {split&&<p>학생부를 보고 공통과목과 일반선택을 구분해 주세요. 이 구분은 이번 계산에만 반영되며 홈에서 자동으로 갱신되지 않아요.</p>}
         <details open={incomplete || undefined}>
