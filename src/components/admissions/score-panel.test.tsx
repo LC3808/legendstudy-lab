@@ -67,6 +67,17 @@ it("retains credits, term and achievement, excludes out-of-scope subjects and se
   expect(schoolRows([unranked],2028,false,5,false,true).courses[0]).toMatchObject({kind:"career",grade:undefined});
   expect(schoolRows([career],2027,false,9,false,true).courses[0]).toMatchObject({kind:"career",grade:2});
 });
+it("checks admission cohorts before historical import and omits superseded records",()=>{
+  const old:Course={id:"first",revision:1,context:{entry_year:2022,academic_year:2022,grade:1,semester:2,curriculum:"2015"},
+    values:{category:"career",subject_name:"수학",subject_group:"수학",scheme:"rank9",rank_grade:2,achievement:"B",credits:3}};
+  const row={...old,id:"next",values:{...old.values,replaces_course_key:"first",raw_score:88,mean:74}};
+  const {courses}=schoolRows([old,row],2025,false,9,false,false,true);
+  expect(courses).toEqual([{entry_year:2022,category:"career",name:"수학",subject:"수학",kind:"career",
+    scale:9,year:1,term:2,credits:3,achievement:"B"}]);
+  render(<SchoolImport year={2024} historical rows={[old]} apply={vi.fn()} />);
+  expect(screen.getByText(/2019~2021년 고교 입학생/)).toBeVisible();
+  expect(screen.queryByRole("button",{name:"확인한 내신 반영"})).toBeNull();
+});
 it("requires the current owner before requesting rules",()=>{
   auth.user.id="other";
   const {container}=render(<ScorePanel/>);

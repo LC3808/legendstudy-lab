@@ -190,7 +190,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
               {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && <button aria-expanded={load==="exam"} onClick={()=>read(load==="exam"?undefined:"exam")}>수능 LAB 불러오기</button>}
             </div>
             {load==="school" && (school.data ?
-              <SchoolImport historical={historical} relative={rule.formula==="relative_mean" && rule.scale===5} distributionRule={rule.mode==="d4region-school"||rule.mode==="d5region-school"} split={rule.formula==="common_split"} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.mode==="d5region-school"||rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
+              <SchoolImport graduatingOnly={rule.formula==="d5cmp_sg"} historical={historical} relative={rule.formula==="relative_mean" && rule.scale===5} distributionRule={rule.mode==="d4region-school"||rule.mode==="d5region-school"} split={rule.formula==="common_split"} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.mode==="d5region-school"||rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
                 rememberSchool(JSON.stringify(school.data));
                 reset({...current,courses,fields:{...current.fields,...(historical?{mean:"",same_basis:""}:{confirmed:"1"})}});
                 read(undefined);

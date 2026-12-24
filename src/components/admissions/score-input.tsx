@@ -32,11 +32,15 @@ export function ScoreField({ field, value, hint, readOnly, onChange }: {
   );
 }
 
-export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule,historical,relative }: { historical?:boolean;relative?:boolean; distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
+export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule,historical,relative,graduatingOnly }: { graduatingOnly?:boolean;historical?:boolean;relative?:boolean; distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
   const [chosen, choose] = useState("");
   const years = [...new Set(rows.map(r => r.context.entry_year))].sort((a,b) => b-a);
   const year = chosen || (years.length === 1 ? String(years[0]) : "");
-  const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule,historical,relative);
+  const lastEntry = admissionYear - 3;
+  const firstEntry = graduatingOnly ? lastEntry : 2019;
+  const wrongYear = historical && year !== "" &&
+    (!Number.isInteger(Number(year)) || Number(year) < firstEntry || Number(year) > lastEntry);
+  const { courses, check, outside } = schoolRows(wrongYear ? [] : rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule,historical,relative);
   if(split) for(const c of courses)c.category=c.kind==="career"?"career":undefined;
   const [edits, set] = useState<Record<number,SchoolScore|null>>({});
   const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
@@ -53,6 +57,7 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
           {years.map(y => <option key={y}>{y}</option>)}
         </select>
       </label>}
+      {wrongYear && <p>이 입결은 {firstEntry === lastEntry ? lastEntry : `${firstEntry}~${lastEntry}`}년 고교 입학생의 9등급제 내신만 비교할 수 있어요.</p>}
       {!!outside.length && <p>교과 분류 확인 또는 반영 제외 · {outside.join(", ")}</p>}
       {!!check.length && <p>등급·이수단위 확인 필요 · {check.join(", ")}</p>}
       {courses.length > 0 && <>

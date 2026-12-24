@@ -150,6 +150,12 @@ export function schoolRows(rows: Course[], year: number, all=false, scaleForRule
         grade:v.rank_grade, achievement:v.achievement });
     } else if (distributionRule && v.rank_grade && (v.category==="career" || v.scheme==="achievement")) {
       courses.push({ ...base, credits, kind:"career", grade:v.rank_grade, achievement:v.achievement });
+    } else if (historical && v.category==="career") {
+      if (/^[ABC]$/.test(v.achievement??"")) {
+        courses.push({ ...base, credits, kind:"career", achievement:v.achievement });
+      } else {
+        check.push(name);
+      }
     } else if (achievementOnly && /^[ABC]$/.test(v.achievement??"")) {
       courses.push({ ...base, credits, kind: "career", achievement: v.achievement });
     } else if (v.scheme === "rank9" && v.rank_grade) {
