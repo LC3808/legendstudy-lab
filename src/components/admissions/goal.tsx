@@ -219,7 +219,7 @@ export function GoalEditor({
           {!unit ? (
             <>
             <label>
-              직접 입력 · 미확인 (선택)
+              모집단위 이름 입력 (선택)
               <input
                 value={manual}
                 onChange={(e) => setManual(e.target.value)}
@@ -228,7 +228,7 @@ export function GoalEditor({
             </label>
             {!!options.data?.units?.length && <>
               <p>{year===2028?"시행계획 기준 · 변경될 수 있어요.":"학과명을 선택한 뒤 전형을 확인하세요."}</p>
-              {matching.includes(manual.trim()) ? <p>분석할 수 있는 모집단위예요. 캠퍼스와 전형은 따로 확인하세요.</p> :
+              {matching.includes(manual.trim()) ? <p>분석 자료와 이름이 일치해요. 캠퍼스와 전형은 대학 공지에서 확인하세요.</p> :
                !matching.length ? <p>일치하는 분석 자료가 없어요. 입력한 이름은 그대로 저장할 수 있어요.</p> :
                <>
                 {matching.length>6 && <p>분석 가능한 모집단위 {matching.length}개 · 이름을 입력하면 좁혀져요.</p>}

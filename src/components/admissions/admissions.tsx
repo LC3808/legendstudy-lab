@@ -274,7 +274,7 @@ function Manage({ all, eligible }: { all: boolean; eligible: boolean }) {
                   <h3>
                     {g.unit ||
                       (g.manual_unit
-                        ? g.manual_unit + " · 미확인"
+                        ? g.manual_unit + " · 이름으로 등록"
                         : "학과 미정")}
                   </h3>
                   <p>
