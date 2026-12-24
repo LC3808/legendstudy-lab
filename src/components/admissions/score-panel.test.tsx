@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+import { beforeEach, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Course } from "../labs/school";
+import type { RecordRow } from "../labs/core";
+import { examFields, schoolRows, switchExam, valuesFor, type Field } from "./score-data";
+import { ScorePanel } from "./score-panel";
+import { ScoreReport, NextStudy } from "./score-view";
+
+const {log,rpc,auth}=vi.hoisted(()=>{
+  vi.stubEnv("NEXT_PUBLIC_APP96_QA","true");
+  vi.stubEnv("NEXT_PUBLIC_APP96_ADMISSIONS","true");
+  vi.stubEnv("NEXT_PUBLIC_APP96_M9","true");
+  const rpc=vi.fn();
+  const auth={client:{rpc,auth:{getSession:async()=>({data:{session:{user:{id:"owner"}}}})}},
+    user:{id:"owner"},status:"authenticated"};
+  return {auth,log:vi.fn(),rpc};
+});
+vi.mock("@/lib/analytics/client",()=>({logAnalytics:log}));
+vi.mock("../auth-context",()=>({useAuth:()=>auth}));
+vi.mock("./shared",()=>({useScope:()=>({owner:"owner"}),route:()=>"/unit/?id=a",Source:()=>null}));
+
+const fields: Field[]=[
+  {key:"ko",label:"국어 표준점수",min:0,max:200,step:1},
+  {key:"english",label:"영어 등급",min:1,max:9,step:1},
+  {key:"g_ko",label:"최저 · 국어 등급",min:1,max:9,step:1},
+];
+const rule={id:"sample",university:"가상대",university_id:"u",campus:"본교",track:"일반전형",
+  year:2028,phase:"정시",scope:"인문",stage:"plan" as const,note:"",school:false,
+  fields,source:{url:"",pages:[],title:"공식"}};
+const actual={state:"full" as const,score:80,maximum:100,parts:[{label:"국어",value:80}],missing:[],
+  minimum:{status:"met" as const,message:"충족한 조건",combinations:["수학과 국어"]},
+  eligibility:{status:"university" as const,message:"추천 조건 확인"},delta:null};
+const response={rule,actual,effects:[{label:"영어",delta:2}],
+  comparison:{available:true,label:"공식 자료",value:85,delta:-5,reason:""}};
+
+beforeEach(()=>{
+  rpc.mockReset();log.mockClear();auth.user.id="owner";
+});
+it("keeps zero, rejects invalid numeric drafts, sends neither extra fields nor blank scores",()=>{
+  expect(valuesFor(fields,{ko:"0",english:"",extra:"4"})).toEqual({ko:0});
+  for(const english of ["0","3.5","10","Infinity","1e0"]) expect(valuesFor(fields,{english})).toBeNull();
+  expect(switchExam({ko:"180",type1:"0",semester:"1",g_math:"5"},{english:"1"}))
+    .toEqual({semester:"1",english:"1"});
+});
+it("uses only confirmed single grades from the selected exam and never treats raw points as standard",()=>{
+  const rows=[
+    {exam_id:"a",subject_label:"영어",grade_kind:"estimated",grade_best:1},
+    {exam_id:"a",subject_label:"국어",grade_kind:"confirmed",grade_best:2,grade_worst:2,raw_score:91},
+    {exam_id:"b",subject_label:"영어",student_grade:4},
+  ] as RecordRow[];
+  expect(examFields(rows,"a",fields).draft).toEqual({g_ko:"2"});
+  expect(examFields([...rows,rows[1]],"a",fields).draft).toEqual({});
+  expect(examFields(rows,"b",fields).draft).toEqual({english:"4"});
+});
+it("retains credits, term and achievement, excludes out-of-scope subjects and separates grade scales",()=>{
+  const row={context:{grade:1,semester:2,curriculum:"2022"},
+    values:{subject_name:"공통수학",subject_group:"수학",scheme:"rank5",rank_grade:2,achievement:"B",credits:3}} as Course;
+  expect(schoolRows([row],2027).check).toEqual(["공통수학"]);
+  const result=schoolRows([row,{...row,values:{...row.values,subject_name:"과학탐구실험"}}],2028);
+  expect(result.courses).toEqual([{name:"공통수학",subject:"수학",kind:"rank",scale:5,
+    year:1,term:2,credits:3,grade:2,achievement:"B"}]);
+  expect(result.outside).toEqual(["과학탐구실험"]);
+});
+it("requires the current owner before requesting rules",()=>{
+  auth.user.id="other";
+  const {container}=render(<ScorePanel/>);
+  expect(container).toBeEmptyDOMElement();
+  expect(rpc).not.toHaveBeenCalled();
+});
+it("requires an explicit same-year selection and keeps simulation changes out of records",async()=>{
+  rpc.mockImplementation(async (name,{p_request:q})=>{
+    expect(name).toBe("admissions_score");
+    return {data:q.rule_id ? {...response,scenario:q.scenario ? {...actual,score:90,delta:10}:null}
+      : {rules:[rule,{...rule,id:"old",year:2027},{...rule,id:"other",university_id:"v"}]}};
+  });
+  render(<ScorePanel row={{university_id:"u",year:2028,name:"가상대"}}/>);
+  expect(rpc).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("나의 환산점수 확인"));
+  const choice=await screen.findByText(/일반전형/);
+  expect(screen.queryByText(/2027학년도/)).not.toBeInTheDocument();
+  fireEvent.click(choice);
+  fireEvent.change(screen.getByLabelText("국어 표준점수"),{target:{value:"120"}});
+  expect(await screen.findByText("80점",{selector:"strong"})).toBeVisible();
+  fireEvent.click(screen.getByText("가정 성적"));
+  fireEvent.change(screen.getByLabelText("국어 표준점수"),{target:{value:"130"}});
+  expect(await screen.findByText("90점",{selector:"strong"})).toBeVisible();
+  expect(rpc.mock.calls.at(-1)?.[1].p_request).toEqual({university_id:"u",rule_id:"sample",
+    values:{exam_kind:"manual",ko:120},scenario:{ko:130}});
+  fireEvent.click(screen.getByText("시뮬레이션 초기화"));
+  expect(screen.getByLabelText("국어 표준점수")).toHaveValue("120");
+  expect(screen.queryByText("90점")).not.toBeInTheDocument();
+  await waitFor(()=>expect(log.mock.calls).toEqual([
+    ["admission_score"],["admission_minimum"],["admission_compare"],["admission_simulate"],
+  ]));
+  fireEvent.change(screen.getByLabelText("국어 표준점수"),{target:{value:"300"}});
+  expect(screen.queryByText("80점",{selector:"strong"})).not.toBeInTheDocument();
+});
+it("keeps official comparisons separate from mock and partial results",()=>{
+  const {rerender}=render(<ScoreReport response={response} mode="values" mock/>);
+  expect(screen.getByText(/모의고사 기준 충족/)).toBeVisible();
+  expect(screen.queryByText(/85점/)).not.toBeInTheDocument();
+  rerender(<ScoreReport response={{...response,actual:{...actual,state:"partial"}}} mode="values" mock={false}/>);
+  expect(screen.getByText("부분 환산")).toBeVisible();
+  expect(screen.queryByText(/85점/)).not.toBeInTheDocument();
+});
+it("links a chosen graded attempt to its own analysis and practice",()=>{
+  render(<NextStudy rows={[{attempt_id:"id?1",exam_title:"합성",subject_label:"수학",submitted_at:"2026-01-01"} as RecordRow]}/>);
+  fireEvent.change(screen.getByRole("combobox"),{target:{value:"id?1"}});
+  expect(screen.getByText(/맞춤 연습 확인/)).toHaveAttribute("href","/exam-analysis/results/?attempt=id%3F1");
+});

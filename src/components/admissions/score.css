@@ -1,0 +1,120 @@
+.ac .sd {
+  container-type: inline-size;
+  margin: 14px 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ac .sd :is(button, label, select, summary, input, a, div, h3) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.ac .sd .sd-trigger, .ac .sd .sd-choice {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+}
+.ac .sd .sd-trigger {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+.ac .sd .sd-trigger span {
+  font-size: 1.25rem;
+}
+.ac .sd .sd-body {
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+  background: #fff;
+  padding: clamp(10px, 3cqi, 24px);
+  margin-top: 8px;
+}
+.ac .sd .sd-choice {
+  flex-direction: column;
+  align-items: start;
+  gap: 2px;
+  margin: 8px 0;
+  font-weight: 500;
+}
+.ac .sd .sd-choice:is(:hover,:focus-visible) {
+  border-color: #2563eb;
+  background: #f8fafc;
+}
+.ac .sd .sd-choice small, .ac .sd .sd-kind {color:#1d4ed8}
+.ac .sd header, .ac .sd-learn {
+  margin: 16px 0;
+  padding: 12px 0;
+  border-block: 1px solid #d9e2f0;
+}
+.ac .sd-learn {border-bottom:0; margin-bottom:0; padding-bottom:0}
+.ac .sd :is(h3,h4,.sd-kind) {font-weight:800}
+.ac .sd .sd-fields, .ac .sd .sd-layout, .ac .sd .sd-report, .ac .sd .sd-bars {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  gap: 14px;
+}
+.ac .sd .sd-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem,100%),1fr));
+  align-items: end;
+  margin: 10px 0;
+}
+.ac .sd .sd-body label {
+  display: grid;
+  justify-content: stretch;
+  grid-template-columns: minmax(0,1fr);
+  font-weight: 600;
+  font-size: .94rem;
+}
+.ac .sd .sd-body .sd-check {grid-template-columns: 22px minmax(0,1fr)}
+.ac .sd input[type="checkbox"] {width:21px; height:21px}
+.ac .sd .sd-body select {white-space: nowrap; display:block}
+.ac .sd :is(select,input:not([type="checkbox"])) {
+  background: white;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+}
+.ac .sd .sd-row, .ac .sd .sd-value, .ac .sd dl div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ac .sd .sd-row {margin: 6px 0}
+.ac .sd .sd-row span {font-size:.94rem}
+.ac .sd .sd-value {justify-content:start; margin-bottom:6px}
+.ac .sd .sd-value strong {font-size:1.6rem}
+.ac .sd .sd-value small {font-size:1rem}
+.ac .sd .sd-value b {margin-left:auto}
+.ac .sd .sd-result, .ac .sd .sd-conditions, .ac .sd .sd-compare {
+  padding: clamp(10px, 2cqi, 16px);
+  border-radius: 12px;
+  background: #f4f8ff;
+}
+.ac .sd .sd-actual {--tone:var(--analysis-actual,#17233b);background:#f8fafc}
+.ac .sd .sd-scenario {--tone:var(--analysis-forecast,#2563eb)}
+.ac .sd .sd-target {--tone:var(--analysis-goal,#0f766e);background:#f0fdfa}
+.ac .sd .sd-result .sd-value strong {color:var(--tone)}
+.ac .sd .sd-result i {background:var(--tone)}
+.ac .sd .sd-conditions {background:#f8fafc}
+.ac .sd .sd-compare {background:#fff; border:1px solid #bfdbfe; color:var(--analysis-official,#1d4ed8)}
+.ac .sd .sd-met {color:#047857}
+.ac .sd :is(.sd-unmet,[role="alert"]) {color:#b42318}
+.ac .sd .ac-series-bar {background:#e2e8f0;height:10px}
+.ac .sd details {margin:10px 0}
+.ac .sd summary {width:100%; text-align:left; justify-content:start}
+.ac .sd summary::before {content:"＋"}
+.ac .sd details[open] > summary::before {content:"−"}
+.ac .sd dl div {padding:8px 0; border-bottom:1px solid #d9e2f0}
+.ac .sd dd {font-weight:700; margin-left:auto}
+@container (min-width: 46rem) {
+  .ac .sd .sd-layout {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .ac .sd .sd-choice {display:inline-flex; width:calc(50% - 10px); margin:5px; vertical-align:top}
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { admissionAction } from "./score-data";
 import { assertOwner } from "@/lib/my/data";
 import { useAuth } from "../auth-context";
 import {
@@ -94,6 +95,7 @@ export function GoalEditor({
           p_track_ids: tracks,
         });
       await assertOwner(client, owner);
+      if (!remove && !goal) admissionAction("goal_save");
       refresh();
       close();
     } catch (e) {

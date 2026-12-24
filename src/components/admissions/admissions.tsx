@@ -38,6 +38,7 @@ import { GoalEditor } from "./goal";
 import { GoalComparison } from "./compare-goals";
 import { Explore } from "./explore";
 import "./admissions.css";
+import { ScorePanel } from "./score-panel";
 
 const overview = (c: SupabaseClient) => rpc<Overview>(c, "my_overview");
 const titles = {
@@ -251,6 +252,7 @@ function Manage({ all, eligible }: { all: boolean; eligible: boolean }) {
       {process.env.NEXT_PUBLIC_APP96_QA === "true" &&
         all &&
         include("목표") && <GoalComparison goals={targets} />}
+      {include("목표") && <ScorePanel />}
       <div className={all ? "" : "ac-split"}>
         <div>
           {include("목표") && (
@@ -278,6 +280,7 @@ function Manage({ all, eligible }: { all: boolean; eligible: boolean }) {
                   <p>
                     {g.year}학년도 · {g.tracks.join(" · ") || "전형 미정"}
                   </p>
+                  <ScorePanel row={g} />
                   {g.next_date && (
                     <strong>
                       {g.next_date} · {admissionDayLabel(g.next_date)}

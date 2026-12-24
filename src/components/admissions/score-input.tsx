@@ -1,0 +1,158 @@
+import { useState } from "react";
+import type { RecordRow } from "../labs/core";
+import type { Course } from "../labs/school";
+import { admissionAction, examFields, numeric, schoolRows, type Draft, type Field, type SchoolScore } from "./score-data";
+import type { Mode } from "./score-view";
+
+export function ScoreField({ field, value, hint, readOnly, onChange }: {
+  field: Field;
+  value?: string;
+  hint?: string;
+  readOnly?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const bad = !!value && numeric(field, value) === null;
+  return (
+    <label>
+      {field.label}
+      {field.options ? (
+        <select value={value ?? ""} onChange={e=>onChange(e.target.value)}>
+          <option value="">{hint ? "현재 · " + field.options[Number(hint)] : "선택해 주세요"}</option>
+          {field.options.map((title, index) => <option key={index} value={index}>{title}</option>)}
+        </select>
+      ) : (
+        <input type="text" readOnly={readOnly} inputMode={Number.isInteger(field.step) ? "numeric" : "decimal"}
+          value={value ?? ""} maxLength={10} autoComplete="off"
+          placeholder={hint ? "현재 " + hint : field.min + " ~ " + field.max}
+          aria-invalid={bad} onChange={e=>onChange(e.target.value.replace(",", "."))} />
+      )}
+      {bad && <span role="alert">{field.min}~{field.max} 사이, {field.step || 1} 단위로 입력해 주세요.</span>}
+    </label>
+  );
+}
+
+export function SchoolImport({ year: admissionYear, rows, apply }: { year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
+  const [chosen, choose] = useState("");
+  const years = [...new Set(rows.map(r => r.context.entry_year))].sort((a,b) => b-a);
+  const year = chosen || (years.length === 1 ? String(years[0]) : "");
+  const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear);
+  const [edits, set] = useState<Record<number,SchoolScore|null>>({});
+  const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
+  const incomplete = selected.some(c=>c.scale===5 &&
+    (!c.grade || c.grade>5 || !/^[A-E]$/.test(c.achievement ?? "")));
+  const [confirmed, confirm] = useState(false);
+  return (
+    <div>
+      <h4>내신 LAB 성적 확인</h4>
+      {years.length === 0 && <p>저장한 내신 성적이 없어요.</p>}
+      {years.length > 1 && <label>입학 연도
+        <select value={year} onChange={e=>{choose(e.target.value);set({});confirm(false);}}>
+          <option value="">입학 연도 선택</option>
+          {years.map(y => <option key={y}>{y}</option>)}
+        </select>
+      </label>}
+      {!!outside.length && <p>교과 분류 확인 또는 반영 제외 · {outside.join(", ")}</p>}
+      {!!check.length && <p>등급·이수단위 확인 필요 · {check.join(", ")}</p>}
+      {courses.length > 0 && <>
+        <details open={incomplete || undefined}>
+          <summary>반영 후보 {courses.length}과목 확인</summary>
+          {admissionYear===2028 && <p>공통·일반·진로만 선택해 주세요. 융합·체육·예술·과학탐구실험은 제외하고 등급과 성취도를 모두 확인하세요.</p>}
+          {courses.map((c,i)=>{
+            const value = i in edits ? edits[i] : c;
+            const update = (next:SchoolScore|null)=>{set({...edits,[i]:next});confirm(false);};
+            return <div key={i}>
+              <label className="sd-check">
+                <input type="checkbox" checked={!!value} onChange={e=>update(e.target.checked?c:null)} />
+                고{c.year} {c.term}학기 · {c.subject} · {c.name} · {c.credits}단위
+                {c.scale===9 && (c.kind === "career" ? " · 진로선택 " + c.achievement : " · " + c.grade + "등급")}
+              </label>
+              {value && c.scale===5 && <CourseFields value={value} onChange={update} />}
+            </div>;
+          })}
+        </details>
+        <label className="sd-check">
+          <input type="checkbox" checked={confirmed} onChange={e=>confirm(e.target.checked)} />
+          해당 학기·과목과 도덕의 사회 포함 여부를 확인했어요. {admissionYear===2027 && "성취도만 있는 과목은 진로선택이에요."}
+        </label>
+        <button disabled={!confirmed || !!check.length || !selected.length || incomplete} onClick={()=>apply(selected)}>확인한 내신 반영</button>
+      </>}
+      <a href="/score-analysis/grades/" onClick={()=>admissionAction("grade_lab")}>내신 LAB에서 기록 확인 →</a>
+    </div>
+  );
+}
+
+function CourseFields({value,baseline,onChange}: {
+  value: SchoolScore; baseline?: SchoolScore; onChange:(next:SchoolScore)=>void;
+}) {
+  return <div className="sd-fields">
+    {(value.kind==="rank" || value.scale===5) &&
+      <label>석차등급
+        <select value={value.grade ?? ""} onChange={e=>onChange({...value,grade:Number(e.target.value)})}>
+          <option value="" disabled>선택</option>
+          {Array.from({length:value.scale},(_,j)=><option key={j} value={j+1}>
+            {j+1}등급{baseline?.grade===j+1 ? " · 현재" : ""}
+          </option>)}
+        </select>
+      </label>}
+    {(value.kind==="career" || value.scale===5) &&
+      <label>성취도
+        <select value={value.achievement ?? ""} onChange={e=>onChange({...value,achievement:e.target.value})}>
+          <option value="" disabled>선택</option>
+          {(value.scale===5?"ABCDE":"ABC").split("").map(v=><option key={v} value={v}>
+            {v}{baseline?.achievement===v ? " · 현재" : ""}
+          </option>)}
+        </select>
+      </label>}
+  </div>;
+}
+
+export function CourseAdjustments({ courses, submitted, mode, onChange }: {
+  courses: SchoolScore[]; submitted?: SchoolScore[]; mode: Mode; onChange: (rows: SchoolScore[])=>void;
+}) {
+  if (!courses.length) return null;
+  return (
+    <details className="sd-adjust">
+      <summary>{mode === "values" ? "반영한 내신" : "과목별 성적 조정"} · {courses.length}과목</summary>
+      <div className="sd-fields">
+        {courses.map((c,i) => {
+          const current = submitted?.[i] ?? c;
+          return <div key={i}>
+            <b>고{c.year} {c.term}학기 · {c.name} · {c.credits}단위</b>
+            {mode === "values" ? <p>{[c.grade && c.grade+"등급", c.achievement].filter(Boolean).join(" · ")}</p> :
+              <CourseFields value={current} baseline={c} onChange={value=>{
+                const next = [...(submitted ?? courses)];
+                next[i] = value;
+                onChange(next);
+              }} />}
+          </div>;
+        })}
+      </div>
+    </details>
+  );
+}
+
+export function ExamImport({ rows, fields, apply }: {
+  rows: RecordRow[]; fields: Field[];
+  apply: (draft: Draft, exam: RecordRow, sources: string[])=>void;
+}) {
+  const [id, select] = useState("");
+  const exams = [...new Map(rows.map(r=>[r.exam_id,r])).values()];
+  const selected = exams.find(r=>r.exam_id===id);
+  const {draft,used} = examFields(rows,id,fields);
+  return (
+    <div>
+      <label>수능 LAB 시험 선택
+        <select value={id} onChange={e=>select(e.target.value)}>
+          <option value="">{exams.length ? "시험 선택" : "저장한 시험이 없어요"}</option>
+          {exams.map(r=><option key={r.exam_id} value={r.exam_id}>{r.exam_title} · 고{r.grade_level}</option>)}
+        </select>
+      </label>
+      {selected && <>
+        <p>{used.length ? used.join(", ") : "바로 반영할 등급이 없어요."}</p>
+        <p>같은 시험의 확정 등급과 직접 입력 등급만 불러와요. 중복 기록과 예상 등급은 제외해요. 기존 시험 입력과 가정·목표는 초기화돼요.</p>
+        <button disabled={!used.length} onClick={()=>apply(draft, selected, used)}>선택한 시험 반영</button>
+      </>}
+      <a href="/exam-analysis/score-input/" onClick={()=>admissionAction("exam_lab")}>수능 LAB에서 성적 입력 →</a>
+    </div>
+  );
+}

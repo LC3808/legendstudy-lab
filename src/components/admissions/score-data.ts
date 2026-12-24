@@ -1,0 +1,178 @@
+import type { Course } from "../labs/school";
+import type { RecordRow } from "../labs/core";
+import { logAnalytics } from "@/lib/analytics/client";
+
+export const scoreEnabled =
+  process.env.NEXT_PUBLIC_APP96_QA === "true" &&
+  process.env.NEXT_PUBLIC_APP96_ADMISSIONS === "true";
+
+export function admissionAction(action:
+  | "search" | "goal_save" | "score" | "compare" | "minimum"
+  | "simulate" | "effect" | "grade_lab" | "exam_lab" | "practice"
+) {
+  if (scoreEnabled) logAnalytics("admission_" + action);
+}
+
+export type Field = {
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  options?: string[];
+};
+export type Rule = {
+  id: string;
+  revision?: string;
+  mode?: string;
+  university_id: string;
+  university: string;
+  campus: string;
+  year: number;
+  phase: string;
+  track: string;
+  scope: string;
+  stage: "guide" | "plan" | "portal";
+  note: string;
+  source: { url: string; title: string; pages: number[]; section?: string };
+  fields: Field[];
+  school: boolean;
+};
+export type SchoolScore = {
+  subject: string;
+  name: string;
+  kind: "rank" | "career";
+  scale: number;
+  year: number;
+  term: number;
+  credits: number;
+  grade?: number;
+  achievement?: string;
+};
+export type Values = {
+  [key: string]: number | string | SchoolScore[] | undefined;
+  courses?: SchoolScore[];
+  exam_kind?: "manual" | "mock" | "csat";
+};
+export type Request = {
+  university_id: string;
+  rule_id: string;
+  values: Values;
+  scenario?: Values;
+  target?: Values;
+};
+type Status = "met" | "unmet" | "unknown" | "none";
+export type Result = {
+  state: "full" | "partial" | "missing";
+  score: number | null;
+  maximum: number | null;
+  parts: { label: string; value: number }[];
+  missing: string[];
+  minimum: { status: Status; message: string; combinations: string[] };
+  eligibility: { status: Status | "university"; message: string };
+  delta: number | null;
+};
+export type Response = {
+  rule: Rule;
+  actual: Result;
+  scenario?: Result | null;
+  target?: Result | null;
+  effects: { label: string; delta: number }[];
+  comparison: { available: boolean; reason: string; value?: number; label?: string; delta?: number };
+};
+export type Draft = Record<string, string>;
+
+export function numeric(field: Field, raw: string): number | null {
+  if (!/^\d+(?:\.\d+)?$/.test(raw)) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < field.min || n > field.max) return null;
+  if (field.options && field.options[n] === undefined) return null;
+  const steps = (n - field.min) / (field.step || 1);
+  return Math.abs(steps - Math.round(steps)) < 1e-7 ? n : null;
+}
+
+// Include only explicit fields the server requests. Reject invalid drafts
+// rather than showing a stale result or changing an empty field into zero.
+export function valuesFor(fields: Field[], draft: Draft, courses?: SchoolScore[]): Values | null {
+  const values: Values = {};
+  for (const field of fields) {
+    const raw = draft[field.key];
+    if (!raw) continue;
+    const n = numeric(field, raw);
+    if (n === null) return null;
+    values[field.key] = n;
+  }
+  if (courses?.length) values.courses = courses;
+  return values;
+}
+
+export function schoolRows(rows: Course[], year: number) {
+  const courses: SchoolScore[] = [];
+  const check: string[] = [];
+  const outside: string[] = [];
+  const replaced = new Set(rows.map(c=>c.values.replaces_course_key).filter(Boolean));
+  for (const { id, context, values: v } of rows) {
+    if (replaced.has(id) || ["not_taken","not_completed"].includes(String(v.completion_status))) continue;
+    const subject = v.subject_group.trim();
+    const name = v.subject_name;
+    const scale = v.scheme === "rank5" ? 5 : v.scheme === "rank9" ? 9 :
+      context.curriculum === "2022" ? 5 : context.curriculum === "2015" ? 9 : 0;
+    if ((year === 2028 && /과학탐구실험|융합선택/.test(name.replaceAll(" ", ""))) ||
+        !["국어", "수학", "영어", "사회", "한국사", "과학", "도덕"].includes(subject)) {
+      outside.push(name);
+      continue;
+    }
+    const credits = v.credits ?? v.units;
+    const base = {
+      subject: subject === "도덕" ? "사회" : subject, name,
+      scale, year: context.grade, term: context.semester,
+    };
+    if (!credits || credits < 0 || scale !== (year === 2028 ? 5 : 9) || !context.grade || !context.semester) {
+      check.push(name);
+    } else if (year === 2028 && (v.scheme === "rank5" || v.scheme === "achievement")) {
+      courses.push({ ...base, credits, kind: v.scheme === "rank5" ? "rank" : "career",
+        grade:v.rank_grade, achievement:v.achievement });
+    } else if (v.scheme === "rank9" && v.rank_grade) {
+      courses.push({ ...base, credits, kind: "rank", grade: v.rank_grade });
+    } else if (v.scheme === "achievement" && ["A", "B", "C"].includes(v.achievement ?? "")) {
+      courses.push({ ...base, credits, kind: "career", achievement: v.achievement });
+    } else {
+      check.push(name);
+    }
+  }
+  return { courses, check, outside };
+}
+
+const gradeKeys: Record<string, string[]> = {
+  국어: ["g_ko"], 수학: ["g_math"], 영어: ["english", "g_en"], 한국사: ["history"],
+};
+// A record may only supply an explicitly reported grade. No raw score,
+// estimated rank, average across tests or guessed inquiry mapping.
+export function examFields(rows: RecordRow[], examId: string, fields: Field[]) {
+  const draft: Draft = {};
+  const used: string[] = [];
+  const same = rows.filter((row) => row.exam_id === examId);
+  for (const row of same) {
+    if (same.filter((x) => x.subject_label === row.subject_label).length !== 1) continue;
+    const best = row.system_grade ?? row.grade_best;
+    const worst = row.system_grade_worst ?? row.grade_worst;
+    const grade = row.student_grade ?? row.actual_grade ??
+      (row.grade_kind === "confirmed" &&
+       (worst == null || worst === best) ? best : undefined);
+    if (!grade || grade < 1 || grade > 9 || !Number.isInteger(grade)) continue;
+    for (const key of gradeKeys[row.subject_label] ?? []) {
+      if (fields.some((f) => f.key === key)) {
+        draft[key] = String(grade);
+        used.push(row.subject_label + " " + grade + "등급 · " +
+          (row.student_grade != null || !row.attempt_id ? "직접 입력" : "자동채점"));
+      }
+    }
+  }
+  return { draft, used };
+}
+
+export function switchExam(draft: Draft, grades: Draft) {
+  const nonExam = Object.entries(draft).filter(([key]) =>
+    !/^(g_.*|ko|math|inq[12]|type[12]|english|history|required|science|calculus)$/.test(key));
+  return {...Object.fromEntries(nonExam), ...grades};
+}

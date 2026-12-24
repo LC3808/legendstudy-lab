@@ -12,6 +12,8 @@ import {
   useRpc,
 } from "./shared";
 import type { Row, Track, Uni, Unit } from "./model";
+import { ScorePanel } from "./score-panel";
+import { admissionAction } from "./score-data";
 import { Outcomes } from "./outcomes";
 
 export function Explore({ page }: { page: string }) {
@@ -59,6 +61,7 @@ function University({ id }: { id: string }) {
           </div>
         )}
         <Actions row={row} />
+        <ScorePanel row={row} />
       </section>
       <div className="ac-split">
         <div>
@@ -166,7 +169,7 @@ function Search({ id, campus }: { id?: string; campus?: string }) {
           className="ac-result"
           key={[r.university_id, r.campus_id, r.unit_id].join(":")}
         >
-          <a href={route(r)}>
+          <a href={route(r)} onClick={() => admissionAction("search")}>
             <Identity row={r} showUnit={units} />
           </a>
           <Actions row={r} />
@@ -194,7 +197,8 @@ function UnitView({ id }: { id: string }) {
     p_unit_id: id,
     p_year: year,
   });
-  const [selected, choose] = useState("");
+  const params = useSearchParams();
+  const [selected, choose] = useState(params.get("tab") === "outcomes" ? "입결" : "");
   if (!data)
     return (
       <>
@@ -217,6 +221,7 @@ function UnitView({ id }: { id: string }) {
       </a>
       <section>
         <Identity row={data} showUnit />
+        <ScorePanel row={data} />
       </section>
       <Tabs items={["수시", "정시", "입결"]} active={active} choose={choose} />
       {active === "입결" ? (

@@ -63,7 +63,10 @@ export function Exam(v: View) {
               </a>
             </article>
           )}
-          <small>성적 분석 · 합격 가능 대학 조회는 준비 중이에요.</small>
+          {process.env.NEXT_PUBLIC_APP96_QA === "true" &&
+            process.env.NEXT_PUBLIC_APP96_ADMISSIONS === "true" && (
+              <a className="action" href="/admissions/">입시 LAB · 대학별 반영점수 확인 →</a>
+            )}
         </>
       )}
     </>
