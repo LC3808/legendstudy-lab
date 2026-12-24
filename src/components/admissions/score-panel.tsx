@@ -131,7 +131,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
   const exams = useRead<RecordRow[]>(api,load==="exam" || record ? "exam" : null);
   const schoolChanged = schoolVersion && schoolVersion !== JSON.stringify(school.data);
   const examChanged = record && examVersion !== JSON.stringify(exams.data?.filter(r=>r.exam_id === record.exam_id));
-  const rankOnly=rule.scale===5 && ["credit_trunc","equal_groups","rank_absence","credit_minimum","rank_intervals","category_split5","attendance_credit"].includes(rule.formula??"");
+  const rankOnly=rule.scale===5 && ["credit_trunc","equal_groups","rank_absence","credit_minimum","rank_intervals","category_split5","attendance_credit","rank_85","attendance_50"].includes(rule.formula??"");
   const split=["common_split","choice_matrix","category_split5"].includes(rule.formula??"");
   const historical=rule.formula?.startsWith("d5cmp_");
   const current = inputs.values;
