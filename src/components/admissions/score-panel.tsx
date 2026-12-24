@@ -8,7 +8,7 @@ import {Recent,Follow,Official} from "./score-progress";
 import type { Goal, Row } from "./model";
 import {
   admissionAction, scoreEnabled, switchExam, valuesFor, type Draft, type Request,
-  type Response, type Rule, type SchoolScore, type Values,
+  type Reuse, type Response, type Rule, type SchoolScore, type Values,
 } from "./score-data";
 import { CourseAdjustments, ExamImport, SchoolImport, ScoreField } from "./score-input";
 import { modes, NextStudy, RuleHeader, ScoreReport, type Mode } from "./score-view";
@@ -57,7 +57,12 @@ export function ScorePanel({ row,compact,goalIds }: { row?: Row;compact?:boolean
   const {client,user,status,recoveryActive} = useAuth();
   const api = useMemo(() => client && owner ? service(client,owner) : null, [client,owner]);
   if (!scoreEnabled || !api || recoveryActive || status !== "authenticated" || user?.id !== owner) return null;
-  return <ChooseRule key={[owner,row?.year,row?.university_id,row?.campus_id,row?.unit_id,row?.manual_unit].join(":")} row={row} api={api} compact={compact} goalIds={goalIds} />;
+  return <ChooseRule key={[owner,row?.year,row?.university_id,row?.campus_id,row?.unit_id,row?.manual_unit,JSON.stringify(scope(row))].join(":")} row={row} api={api} compact={compact} goalIds={goalIds} />;
+}
+
+function scope(row?: Row) {
+  return row ? {university_id:row.university_id,year:row.year,campus_id:row.campus_id??undefined,
+    unit_id:row.unit_id??undefined, track_ids:"track_ids" in row?(row as Goal).track_ids:undefined} : {};
 }
 
 function ChooseRule({api,row,compact,goalIds}: {api: API;row?:Row;compact?:boolean;goalIds?:string[]}) {
@@ -65,7 +70,7 @@ function ChooseRule({api,row,compact,goalIds}: {api: API;row?:Row;compact?:boole
   const [selected, select] = useState<Rule>();
   const [query, search] = useState("");
   const [limit, show] = useState(8);
-  const {data,status} = useRead<{rules:Rule[]}>(api,open ? {university_id:row?.university_id} : null);
+  const {data,status} = useRead<{rules:Rule[]}>(api,open ? scope(row) : null);
   const rules = data?.rules?.filter(r=>
     (!row || (r.university_id===row.university_id && r.year===row.year)) &&
     query.trim().split(/\s+/).every(q=>[r.university,r.year,r.campus,r.track,r.scope,r.phase].join(" ").includes(q))
@@ -118,7 +123,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
   const [inputs, edit] = useState({values:empty,scenario:empty,target:empty});
   const [kind, setKind] = useState<Values["exam_kind"]>("manual");
   const [record, importExam] = useState<RecordRow>();
-  const [imported, mark] = useState<{fields:Draft; sources:string[]}>();
+  const [imported, mark] = useState<{fields:Draft; sources:string[];reuse?:Reuse}>();
   const [load, read] = useState<"school"|"exam">();
   const [schoolVersion, rememberSchool] = useState("");
   const [examVersion, rememberExam] = useState("");
@@ -132,7 +137,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
   const changes = valuesFor(rule.fields,selected.fields,selected.courses);
   const projection = mode !== "values" && changes && Object.keys(changes).length ? {[mode]:changes} : {};
   const request = values && changes && !schoolChanged && !examChanged ? {
-    rule_id:rule.id, unit_id:row?.unit_id??undefined, university_id:rule.university_id,
+    ...scope(row), rule_id:rule.id, university_id:rule.university_id,
     values:{...values,exam_kind:kind,exam_year:record?.year ?? (kind==="csat"? rule.year-1 : undefined)},
     ...projection
   } : null;
@@ -184,23 +189,25 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
               {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && <button aria-expanded={load==="exam"} onClick={()=>read(load==="exam"?undefined:"exam")}>수능 LAB 불러오기</button>}
             </div>
             {load==="school" && (school.data ?
-              <SchoolImport split={rule.formula==="common_split"} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
+              <SchoolImport distributionRule={rule.mode==="d4region-school"} split={rule.formula==="common_split"} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
                 rememberSchool(JSON.stringify(school.data));
                 reset({...current,courses,fields:{...current.fields,confirmed:"1"}});
                 read(undefined);
               }} />
               : school.status)}
             {load==="exam" && (exams.data ?
-              <ExamImport rows={exams.data} fields={rule.fields} apply={(fields,row,sources)=>{
-                mark({fields,sources});
+              <ExamImport api={api} rule={rule} rows={exams.data} fields={rule.fields} apply={(fields,row,sources,reuse)=>{
+                const shared=Object.fromEntries(Object.entries(reuse?.marks??{}).map(([k,v])=>[k,String(v)]));
+                mark({fields,sources,reuse});
                 rememberExam(JSON.stringify(exams.data?.filter(r=>r.exam_id===row.exam_id)));
-                reset({...current,fields:switchExam(current.fields,fields)});setKind("mock");importExam(row);read(undefined);
+                reset({...current,fields:switchExam(current.fields,{...shared,...fields})});setKind("mock");importExam(row);read(undefined);
               }}/>
               : exams.status)}
             {(rule.basis_kind==="csat"||rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key))) && (record ?
               <div>
                 <b>{record.exam_title} · 모의고사 기준</b>
                 <p>{imported?.sources.join(", ")}</p>
+                {!!Object.keys(imported?.reuse?.marks??{}).length&&<p>저장한 공통 성적을 반영했어요. 바뀐 값만 수정하세요.</p>}
                 <p>같은 시험의 빠진 점수만 보충해 주세요.</p>
                 <button onClick={()=>{importExam(undefined);setKind("manual");reset({...current,fields:switchExam(current.fields,{})});}}>시험 입력 지우기</button>
               </div> :
@@ -235,7 +242,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
         {data && (matched ? <ScoreReport response={data} mock={kind==="mock"} mode={mode} />
           : <p role="alert">공식 기준이 변경됐어요. 새로고침 후 다시 선택해 주세요.</p>)}
       </div>
-      {row && "track_ids" in row && data && matched && values && rule.formula!=="common_split" && <Follow key={JSON.stringify(request)} sitting={record && record.exam_id===data.sitting?.id && (record.attempt_id?"자동채점":"직접 기록")===data.sitting?.origin?data.sitting:undefined} exam={record?.exam_title} api={api} goal={row as Goal} values={values} rule={rule}/>}
+      {row && "track_ids" in row && data && matched && values && rule.formula!=="common_split" && <Follow prior={imported?.reuse?.sitting?.token===data.sitting?.token?imported?.reuse?.marks:undefined} key={JSON.stringify(request)} sitting={record && record.exam_id===data.sitting?.id && (record.attempt_id?"자동채점":"직접 기록")===data.sitting?.origin?data.sitting:undefined} exam={record?.exam_title} api={api} goal={row as Goal} values={values} rule={rule}/>}
       <NextStudy key={record?.exam_id} rows={record ? (exams.data ?? []).filter(x=>x.exam_id===record.exam_id) : []}/>
     </>
   );

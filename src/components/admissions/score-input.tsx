@@ -1,6 +1,7 @@
-import { useState } from "react";
-import type { RecordRow } from "../labs/core";
+import { useEffect, useState } from "react";
+import type { API, RecordRow } from "../labs/core";
 import type { Course } from "../labs/school";
+import type { Rule, Reuse } from "./score-data";
 import { admissionAction, examFields, numeric, schoolRows, type Draft, type Field, type SchoolScore } from "./score-data";
 import type { Mode } from "./score-view";
 
@@ -31,11 +32,11 @@ export function ScoreField({ field, value, hint, readOnly, onChange }: {
   );
 }
 
-export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly, split }: { split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
+export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule }: { distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
   const [chosen, choose] = useState("");
   const years = [...new Set(rows.map(r => r.context.entry_year))].sort((a,b) => b-a);
   const year = chosen || (years.length === 1 ? String(years[0]) : "");
-  const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly);
+  const { courses, check, outside } = schoolRows(rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule);
   if(split) for(const c of courses)c.category=c.kind==="career"?"career":undefined;
   const [edits, set] = useState<Record<number,SchoolScore|null>>({});
   const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
@@ -58,7 +59,7 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
         {split&&<p>학생부를 보고 공통과목과 일반선택을 구분해 주세요. 이 구분은 이번 계산에만 반영되며 홈에서 자동으로 갱신되지 않아요.</p>}
         <details open={incomplete || undefined}>
           <summary>반영 후보 {courses.length}과목 확인</summary>
-          {admissionYear===2028 && <p>반영 과목과 필요한 등급·성취도를 확인하세요.</p>}
+          {(scale??(admissionYear===2028?5:9))===5 && <p>반영 과목과 필요한 등급·성취도를 확인하세요.</p>}
           {courses.map((c,i)=>{
             const value = i in edits ? edits[i] : c;
             const update = (next:SchoolScore|null)=>{set({...edits,[i]:next});confirm(false);};
@@ -72,7 +73,7 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
                 <select value={value.category??""} onChange={e=>update({...value,category:e.target.value})}>
                   <option value="" disabled>선택</option><option value="common">공통과목</option><option value="general">일반선택</option>
                 </select></label>}
-              {value && c.scale===5 && <CourseFields value={value} onChange={update} />}
+              {value && c.scale===5 && <CourseFields value={value} onChange={update} unranked={distributionRule && !c.grade} />}
             </div>;
           })}
         </details>
@@ -87,11 +88,12 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
   );
 }
 
-function CourseFields({value,baseline,onChange}: {
+function CourseFields({value,baseline,onChange,unranked}: {
+  unranked?:boolean;
   value: SchoolScore; baseline?: SchoolScore; onChange:(next:SchoolScore)=>void;
 }) {
   return <div className="sd-fields">
-    {(value.kind==="rank" || value.scale===5) &&
+    {!unranked && (value.kind==="rank" || value.scale===5) &&
       <label>석차등급
         <select value={value.grade ?? ""} onChange={e=>onChange({...value,grade:Number(e.target.value)})}>
           <option value="" disabled>선택</option>
@@ -137,26 +139,43 @@ export function CourseAdjustments({ courses, submitted, mode, onChange }: {
   );
 }
 
-export function ExamImport({ rows, fields, apply }: {
+export function ExamImport({ rows, fields, apply, api,rule }: {
+  api: API;rule: Rule;
   rows: RecordRow[]; fields: Field[];
-  apply: (draft: Draft, exam: RecordRow, sources: string[])=>void;
+  apply: (draft: Draft, exam: RecordRow, sources: string[], reuse?:Reuse)=>void;
 }) {
   const [id, select] = useState("");
-  const exams = [...new Map(rows.map(r=>[r.exam_id,r])).values()];
-  const selected = exams.find(r=>r.exam_id===id);
-  const {draft,used} = examFields(rows,id,fields);
+  const key=(r:RecordRow)=>r.exam_id+(r.attempt_id?"":":manual");
+  const exams = [...new Map(rows.map(r=>[key(r),r])).values()];
+  const selected = exams.find(r=>key(r)===id);
+  const {draft,used} = examFields(rows.filter(r=>key(r)===id),selected?.exam_id??"",fields);
+  const [loaded,setLoaded]=useState<{id:string;data?:Reuse}>();
+  const lookup=rule.phase==="정시" && rule.mode!=="indicator" && rule.mode!=="information";
+  useEffect(()=>{
+    if(!selected||!lookup)return;
+    let active=true;
+    api.rpc<Reuse>("admissions_progress",{p_request:{action:"reuse",rule_id:rule.id,revision:rule.revision,
+      exam_id:selected.exam_id,origin:selected.attempt_id?"자동채점":"직접 기록"}})
+      .then(data=>{if(active)setLoaded({id,data});})
+      .catch(()=>{if(active)setLoaded({id});});
+    return ()=>{active=false;};
+  },[api,id,lookup,selected,rule]);
+  const reuse=loaded?.id===id?loaded?.data:undefined;
+  const count=Object.keys(reuse?.marks??{}).length;
   return (
     <div>
       <label>수능 LAB 시험 선택
-        <select value={id} onChange={e=>select(e.target.value)}>
+        <select value={id} onChange={e=>{setLoaded(undefined);select(e.target.value);}}>
           <option value="">{exams.length ? "시험 선택" : "저장한 시험이 없어요"}</option>
-          {exams.map(r=><option key={r.exam_id} value={r.exam_id}>{r.exam_title} · 고{r.grade_level}</option>)}
+          {exams.map(r=><option key={key(r)} value={key(r)}>{r.attempt_id?"자동채점":"직접 기록"} · {r.exam_title} · 고{r.grade_level}</option>)}
         </select>
       </label>
       {selected && <>
         <p>{used.length ? used.join(", ") : "바로 반영할 등급이 없어요."}</p>
         <p>같은 시험의 확정 등급과 직접 입력 등급만 불러와요. 중복 기록과 예상 등급은 제외해요. 기존 시험 입력과 가정·목표는 초기화돼요.</p>
-        <button disabled={!used.length} onClick={()=>apply(draft, selected, used)}>선택한 시험 반영</button>
+        {count>0&&<p>이 시험에서 확인한 공통 성적 {count}개도 불러와요.</p>}
+        {lookup&&loaded?.id===id&&!reuse&&<p>공통 성적을 읽지 못했어요. 다시 선택하거나 직접 입력하세요.</p>}
+        <button disabled={lookup&&loaded?.id!==id} onClick={()=>apply(draft, selected, used,reuse)}>선택한 시험 반영</button>
       </>}
       <a href="/exam-analysis/score-input/" onClick={()=>admissionAction("exam_lab")}>수능 LAB에서 성적 입력 →</a>
     </div>

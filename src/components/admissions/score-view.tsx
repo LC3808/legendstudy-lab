@@ -122,9 +122,9 @@ export function ScoreReport({ response, mock, mode }: {
         {refs?.length?<><p>{refs[0].basis}</p>
           {refs.map(r=><div key={r.label}><h4>{r.label}</h4>
             <p>내 성적 {r.mine}{r.unit}</p>
-            {!r.lower&&<progress aria-label="내 성적" max={r.unit==="점"?700:100} value={r.mine}/>}
+            {!r.lower&&<progress aria-label="내 성적" max={r.unit==="점"?(response.rule.fields.find(f=>f.key==="mean")?.max??700):100} value={r.mine}/>}
             <p>공식 입결 {r.value}{r.unit}</p>
-            {!r.lower&&<progress aria-label="공식 입결" max={r.unit==="점"?700:100} value={r.value}/>}
+            {!r.lower&&<progress aria-label="공식 입결" max={r.unit==="점"?(response.rule.fields.find(f=>f.key==="mean")?.max??700):100} value={r.value}/>}
             <p>차이 {r.delta>0?"+":""}{r.delta}{r.unit}{r.lower&&" · 등급은 숫자가 작을수록 좋아요"}</p>
           </div>)}
           <Source title={refs[0].page?"공식 통계 "+refs[0].page+"쪽":"공식 통계 확인"} url={refs[0].source}/></>:response.rule.mode==="indicator"?<p>{response.rule.basis_kind?"성적 기준과 모집단위를 확인하고 일치 여부를 선택하세요.":"2026학년도 수능 성적표와 같은 모집단위를 선택해 주세요."}</p>:comparable

@@ -62,6 +62,10 @@ it("retains credits, term and achievement, excludes out-of-scope subjects and se
   expect(result.courses).toEqual([{category:"common",name:"공통수학",subject:"수학",kind:"rank",scale:5,
     year:1,term:2,credits:3,grade:2,achievement:"B"}]);
   expect(result.outside).toEqual(["과학탐구실험"]);
+  const unranked={...row,values:{...row.values,category:"convergence",rank_grade:undefined}};
+  const career={...row,context:{...row.context,curriculum:"2015"},values:{...row.values,scheme:"rank9",category:"career"}};
+  expect(schoolRows([unranked],2028,false,5,false,true).courses[0]).toMatchObject({kind:"career",grade:undefined});
+  expect(schoolRows([career],2027,false,9,false,true).courses[0]).toMatchObject({kind:"career",grade:2});
 });
 it("requires the current owner before requesting rules",()=>{
   auth.user.id="other";
@@ -86,7 +90,7 @@ it("requires an explicit same-year selection and keeps simulation changes out of
   fireEvent.click(screen.getByText("가정 성적"));
   fireEvent.change(screen.getByLabelText("국어 표준점수"),{target:{value:"130"}});
   expect(await screen.findByText("90점",{selector:"strong"})).toBeVisible();
-  expect(rpc.mock.calls.at(-1)?.[1].p_request).toEqual({university_id:"u",rule_id:"sample",
+  expect(rpc.mock.calls.at(-1)?.[1].p_request).toEqual({university_id:"u",year:2028,rule_id:"sample",
     values:{exam_kind:"manual",ko:120},scenario:{ko:130}});
   fireEvent.click(screen.getByText("시뮬레이션 초기화"));
   expect(screen.getByLabelText("국어 표준점수")).toHaveValue("120");

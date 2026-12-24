@@ -22,13 +22,14 @@ export function Recent({api,compact,goalIds}:{api:API;compact?:boolean;goalIds?:
         if(id!==serial)return;
         if(items?.some(i=>i.latest?.refreshed))admissionAction("refresh");
         set([...(items??[])].sort((a,b)=>(b.latest?.time??"").localeCompare(a.latest?.time??"")));fail(false);
-      }catch{if(serial===id)set([]);}
+      }catch{if(serial===id){set([]);fail(true);}}
     }
     void reload();
     window.addEventListener(changed,reload);window.addEventListener("focus",reload);
     return ()=>{serial++;window.removeEventListener(changed,reload);window.removeEventListener("focus",reload);};
   },[api]);
   const visible=items.filter(i=>!goalIds||goalIds.includes(i.goal_id));
+  if(error)return <button onClick={()=>window.dispatchEvent(new Event(changed))}>최근 환산 결과 다시 불러오기</button>;
   return <>{(compact?visible.slice(0,1):visible).map(({title,goal_id,rule_id,latest:a})=>
     <section className="sd-report" key={goal_id+rule_id}>
      <h3>{title}</h3>
@@ -50,9 +51,10 @@ export function Recent({api,compact,goalIds}:{api:API;compact?:boolean;goalIds?:
     </section>)}
     {error&&<p role="alert">다시 시도해 주세요.</p>}</>;
 }
-export function Follow({api,goal,rule,values,sitting,exam}:{api:API;goal:Goal;rule:Rule;values:Values;sitting?:Sitting;exam?:string}){
- const [verified,confirm]=useState(false);
+export function Follow({api,goal,rule,values,sitting,exam,prior}:{prior?:Record<string,number>;api:API;goal:Goal;rule:Rule;values:Values;sitting?:Sitting;exam?:string}){
+ const [verified,confirm]=useState(false),[share,setShare]=useState(false);
  const marks=Object.fromEntries(Object.entries(values).filter(([key])=>"ko math inq1 inq2 ko_max math_max inq1_max inq2_max math_kind inq1_kind inq2_kind type1 type2".split(" ").includes(key)));
+ const canShare=!!prior && rule.fields.some(f=>f.key in marks && /^(국어|수학|탐구 [12]|통합사회|통합과학) (표준점수|백분위)$/.test(f.label));
  const hasMarks=Object.keys(marks).length>0;
  const [message,show]=useState(""), [busy,wait]=useState(false);
  if(!goal.id||!goal.track_ids||rule.mode==="indicator"||rule.mode==="information")return null;
@@ -60,15 +62,18 @@ export function Follow({api,goal,rule,values,sitting,exam}:{api:API;goal:Goal;ru
  <p>저장된 LAB 성적과 확인한 출결·봉사 조건으로 다시 계산해요. 가정값과 임시 성적은 제외돼요.</p>
  {rule.phase==="정시" && hasMarks && (sitting?<label><input type="checkbox" disabled={busy} checked={verified} onChange={e=>confirm(e.target.checked)}/>{exam} 성적표와 일치해요. 직접 보충한 점수와 과목 조건을 이 목표에 저장해요.</label>
  :<p>보충 점수를 저장하려면 수능 LAB의 가장 최근 시험을 선택하세요.</p>)}
+ {verified && canShare && <label><input type="checkbox" disabled={busy} checked={share} onChange={e=>setShare(e.target.checked)}/>
+ 같은 시험의 공통 성적을 다른 대학에도 사용</label>}
+ {verified && canShare && <p>같은 학년도와 점수 기준만 함께 갱신해요. 이 대학의 가산점과 선택 조건은 제외해요.</p>}
  <button disabled={busy} onClick={async()=>{
    wait(true);
    try{
     const inputs=Object.fromEntries(Object.entries(values).filter(([key])=>rule.school && ["confirmed","semester","absences","late","service","standard_units"].includes(key)));
     const {items}=await progress<{items:Item[]}>(api,{action:"follow",goal_id:goal.id,goal_revision:goal.revision,
-     rule_id:rule.id,revision:rule.revision,confirmed:true,inputs,...(sitting&&verified?{supplement:{sitting,marks,verified}}:{})});
+     rule_id:rule.id,revision:rule.revision,confirmed:true,inputs,...(sitting&&verified?{supplement:{sitting,marks,verified,...(canShare&&share?{share:true,prior}:{})}}:{})});
     show(items[0]?.pending?"연결했어요. LAB 성적을 확인해 주세요.":"나의 입시에 연결했어요.");
     window.dispatchEvent(new Event(changed));
-   }catch{show("저장된 성적과 목표, 반영 과목 확인 여부를 확인하세요.");}
+   }catch{show("시험이나 목표가 변경됐을 수 있어요. 성적을 다시 선택하고 적용 조건을 확인하세요.");}
    finally{wait(false);}
  }}>{verified?"보충 성적 저장 후 연결":"조건 확인 후 나의 입시에 연결"}</button>
  <p role="status">{message}</p></div>;

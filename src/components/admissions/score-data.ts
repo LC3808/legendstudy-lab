@@ -43,6 +43,7 @@ export type Rule = {
 };
 export type SchoolScore = {
   category?:string;
+  distribution?:Record<string,number>;
   subject: string;
   name: string;
   kind: "rank" | "career";
@@ -77,6 +78,7 @@ export type Result = {
   delta: number | null;
 };
 export type Sitting = {id:string;origin:string;token:string};
+export type Reuse={sitting?:Sitting;marks?:Record<string,number>};
 export type Response = {
   sitting?: Sitting;
   rule: Rule;
@@ -113,32 +115,37 @@ export function valuesFor(fields: Field[], draft: Draft, courses?: SchoolScore[]
   return values;
 }
 
-export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false) {
+export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false,distributionRule=false) {
   const courses: SchoolScore[] = [];
   const check: string[] = [];
   const outside: string[] = [];
   const replaced = new Set(rows.map(c=>c.values.replaces_course_key).filter(Boolean));
   for (const { id, context, values: v } of rows) {
-    if (replaced.has(id) || ["not_taken","not_completed"].includes(String(v.completion_status))) continue;
+    if (v.scheme==="pass" || replaced.has(id) || ["not_taken","not_completed"].includes(String(v.completion_status))) continue;
     const subject = v.subject_group.trim();
     const name = v.subject_name;
     const scale = v.scheme === "rank5" ? 5 : v.scheme === "rank9" ? 9 :
       context.curriculum === "2022" ? 5 : context.curriculum === "2015" ? 9 : 0;
-    if ((scaleForRule===5 && /과학탐구실험|융합선택/.test(name.replaceAll(" ", ""))) ||
+    const useBand=distributionRule && scaleForRule===5;
+    if ((scaleForRule===5 && !useBand && (v.category==="convergence" || /과학탐구실험|융합선택/.test(name.replaceAll(" ", "")))) ||
         !all && !["국어", "수학", "영어", "사회", "한국사", "과학", "도덕"].includes(subject)) {
       outside.push(name);
       continue;
     }
     const credits = v.credits ?? v.units;
     const base = {
+      ...(v.achievement_distribution && typeof v.achievement_distribution==="object" ?
+        {distribution:v.achievement_distribution as Record<string,number>} : {}),
       category:typeof v.category==="string"?v.category:undefined, subject: subject === "도덕" ? "사회" : subject, name,
       scale, year: context.grade, term: context.semester,
     };
-    if (!credits || credits < 0 || scale !== scaleForRule || !context.grade || !context.semester) {
+    if (["retaken","substituted"].includes(String(v.completion_status)) || !credits || credits < 0 || scale !== scaleForRule || !context.grade || !context.semester) {
       check.push(name);
     } else if (scaleForRule===5 && (v.scheme === "rank5" || v.scheme === "achievement")) {
-      courses.push({ ...base, credits, kind: !achievementOnly && v.scheme === "rank5" && String(v.category)!=="career" ? "rank" : "career",
+      courses.push({ ...base, credits, kind: !achievementOnly && !(useBand && v.rank_grade==null) && v.scheme === "rank5" && String(v.category)!=="career" ? "rank" : "career",
         grade:v.rank_grade, achievement:v.achievement });
+    } else if (distributionRule && v.rank_grade && (v.category==="career" || v.scheme==="achievement")) {
+      courses.push({ ...base, credits, kind:"career", grade:v.rank_grade, achievement:v.achievement });
     } else if (achievementOnly && /^[ABC]$/.test(v.achievement??"")) {
       courses.push({ ...base, credits, kind: "career", achievement: v.achievement });
     } else if (v.scheme === "rank9" && v.rank_grade) {
