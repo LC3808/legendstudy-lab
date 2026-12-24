@@ -32,7 +32,7 @@ export function ScoreField({ field, value, hint, readOnly, onChange }: {
   );
 }
 
-export function SchoolImport({ year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule,historical,relative,graduatingOnly,enrollment,rankOnly,confirmation }: { confirmation?:string; rankOnly?:boolean; enrollment?:boolean; graduatingOnly?:boolean;historical?:boolean;relative?:boolean; distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
+export function SchoolImport({ weighted,year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule,historical,relative,graduatingOnly,enrollment,rankOnly,rankFirst,confirmation }: { weighted?:boolean;rankFirst?:boolean; confirmation?:string; rankOnly?:boolean; enrollment?:boolean; graduatingOnly?:boolean;historical?:boolean;relative?:boolean; distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
   const [chosen, choose] = useState("");
   const years = [...new Set(rows.map(r => r.context.entry_year))].sort((a,b) => b-a);
   const year = chosen || (years.length === 1 ? String(years[0]) : "");
@@ -40,14 +40,15 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
   const firstEntry = graduatingOnly ? lastEntry : 2019;
   const wrongYear = historical && year !== "" &&
     (!Number.isInteger(Number(year)) || Number(year) < firstEntry || Number(year) > lastEntry);
-  const { courses, check, outside } = schoolRows(wrongYear ? [] : rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule,historical,relative,enrollment);
+  const { courses, check, outside } = schoolRows(wrongYear ? [] : rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule,historical,relative,enrollment,rankFirst);
   if(split) for(const c of courses)if(c.category!=="convergence")c.category=c.kind==="career"?"career":undefined;
   const [edits, set] = useState<Record<number,SchoolScore|null>>({});
   const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
   const missingEnrollment = historical && enrollment && selected.some(c =>
     c.kind==="rank" && !(c.year===3 && c.term===2) && (!Number.isInteger(c.enrollment) || (c.enrollment??0)<1));
+  const usesAchievement = (c:SchoolScore) => Boolean(weighted && (achievementOnly || c.category==="career"));
   const incomplete = missingEnrollment || (split && selected.some(c=>!c.category)) || selected.some(c=>c.scale===5 &&
-    ((!c.grade && !(career && c.kind==="career")) || (c.grade??0)>5 || (!rankOnly && !/^[A-E]$/.test(c.achievement ?? ""))));
+    ((!c.grade && (weighted ? !usesAchievement(c) : !(career && c.kind==="career"))) || (c.grade??0)>5 || (!rankOnly && (!weighted || usesAchievement(c)) && !(rankFirst && c.grade) && !/^[A-E]$/.test(c.achievement ?? ""))));
   const [confirmed, confirm] = useState(false);
   return (
     <div>
@@ -64,6 +65,7 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
       {!!check.length && <p>등급·이수단위 확인 필요 · {check.join(", ")}</p>}
       {courses.length > 0 && <>
         {missingEnrollment && <p>소인수 과목 보정을 위해 내신 LAB에서 석차등급 과목의 수강자 수를 입력해 주세요.</p>}
+        {rankFirst && <p>전 교과의 석차등급을 먼저 반영하고, 등급이 없을 때만 성취도를 써요.</p>}
         {rankOnly&&<p>석차등급이 있는 과목만 반영해요. 반영 학기와 등급을 확인하세요.</p>}
         {split&&<p>학생부를 보고 공통과목과 일반선택을 구분해 주세요. 이 구분은 이번 계산에만 반영되며 홈에서 자동으로 갱신되지 않아요.</p>}
         <details open={incomplete || undefined}>
@@ -76,13 +78,13 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
               <label className="sd-check">
                 <input type="checkbox" disabled={historical} checked={!!value} onChange={e=>update(e.target.checked?c:null)} />
                 고{c.year} {c.term}학기 · {c.subject} · {c.name} · {c.credits}단위
-                {c.scale===9 && (c.kind === "career" ? " · 진로선택 " + c.achievement : " · " + c.grade + "등급")}
+                {c.scale===9 && (c.kind === "career" ? (rankFirst ? " · 성취도 " : " · 진로선택 ") + c.achievement : " · " + c.grade + "등급")}
               </label>
               {split && value && c.kind==="rank" && c.category!=="convergence" && <label>과목 구분
                 <select value={value.category??""} onChange={e=>update({...value,category:e.target.value})}>
                   <option value="" disabled>선택</option><option value="common">공통과목</option><option value="general">일반선택</option>
                 </select></label>}
-              {value && c.scale===5 && <CourseFields rankOnly={rankOnly} value={value} onChange={update} unranked={distributionRule && !c.grade} />}
+              {value && c.scale===5 && <CourseFields rankFirst={rankFirst} rankOnly={rankOnly || Boolean(weighted && !usesAchievement(c))} value={value} onChange={update} unranked={usesAchievement(c) || (distributionRule && !c.grade)} />}
             </div>;
           })}
         </details>
@@ -97,13 +99,14 @@ export function SchoolImport({ year: admissionYear, rows, apply, all, scale, car
   );
 }
 
-function CourseFields({value,baseline,onChange,unranked,rankOnly}: {
+function CourseFields({value,baseline,onChange,unranked,rankOnly,rankFirst}: {
+  rankFirst?:boolean;
   rankOnly?:boolean;
   unranked?:boolean;
   value: SchoolScore; baseline?: SchoolScore; onChange:(next:SchoolScore)=>void;
 }) {
   return <div className="sd-fields">
-    {!unranked && (value.kind==="rank" || value.scale===5) &&
+    {!unranked && !(rankFirst && value.kind==="career") && (value.kind==="rank" || value.scale===5) &&
       <label>석차등급
         <select value={value.grade ?? ""} onChange={e=>onChange({...value,grade:Number(e.target.value)})}>
           <option value="" disabled>선택</option>
@@ -112,11 +115,11 @@ function CourseFields({value,baseline,onChange,unranked,rankOnly}: {
           </option>)}
         </select>
       </label>}
-    {!rankOnly && (value.kind==="career" || value.scale===5) &&
+    {!rankOnly && !(rankFirst && value.grade) && (value.kind==="career" || value.scale===5) &&
       <label>성취도
         <select value={value.achievement ?? ""} onChange={e=>onChange({...value,achievement:e.target.value})}>
           <option value="" disabled>선택</option>
-          {(value.scale===5?"ABCDE":"ABC").split("").map(v=><option key={v} value={v}>
+          {(value.scale===5||rankFirst?"ABCDE":"ABC").split("").map(v=><option key={v} value={v}>
             {v}{baseline?.achievement===v ? " · 현재" : ""}
           </option>)}
         </select>
@@ -124,7 +127,8 @@ function CourseFields({value,baseline,onChange,unranked,rankOnly}: {
   </div>;
 }
 
-export function CourseAdjustments({ courses, submitted, mode, onChange }: {
+export function CourseAdjustments({ courses, submitted, mode, onChange, rankFirst }: {
+  rankFirst?:boolean;
   courses: SchoolScore[]; submitted?: SchoolScore[]; mode: Mode; onChange: (rows: SchoolScore[])=>void;
 }) {
   if (!courses.length) return null;
@@ -137,7 +141,7 @@ export function CourseAdjustments({ courses, submitted, mode, onChange }: {
           return <div key={i}>
             <b>고{c.year} {c.term}학기 · {c.name} · {c.credits}단위</b>
             {mode === "values" ? <p>{[c.grade && c.grade+"등급", c.achievement].filter(Boolean).join(" · ")}</p> :
-              <CourseFields value={current} baseline={c} onChange={value=>{
+              <CourseFields rankFirst={rankFirst} value={current} baseline={c} onChange={value=>{
                 const next = [...(submitted ?? courses)];
                 next[i] = value;
                 onChange(next);

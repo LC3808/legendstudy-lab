@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Course } from "../labs/school";
 import type { RecordRow } from "../labs/core";
 import { examFields, schoolRows, switchExam, valuesFor, type Field } from "./score-data";
-import { SchoolImport } from "./score-input";
+import { CourseAdjustments, SchoolImport } from "./score-input";
 import { ScorePanel } from "./score-panel";
 import { ScoreReport, NextStudy } from "./score-view";
 
@@ -69,6 +69,43 @@ it("retains credits, term and achievement, excludes out-of-scope subjects and se
   expect(schoolRows([counted],2028,false,5,false,true,false,false,true).courses[0]).toHaveProperty("enrollment",1);
   expect(schoolRows([unranked],2028,false,5,false,true).courses[0]).toMatchObject({kind:"career",grade:undefined});
   expect(schoolRows([career],2027,false,9,false,true).courses[0]).toMatchObject({kind:"career",grade:2});
+});
+it("uses a reported rank before achievement and accepts GINUE D/E only for a missing rank",()=>{
+  const row:Course={id:"g1",revision:1,context:{entry_year:2024,academic_year:2024,grade:1,semester:2,curriculum:"2015"},
+    values:{category:"career",subject_name:"음악",subject_group:"예술",scheme:"rank9",rank_grade:4,achievement:"A",credits:3}};
+  const d={...row,id:"g2",values:{...row.values,subject_name:"미술",scheme:"achievement",rank_grade:undefined,achievement:"D"}};
+  const e={...row,id:"g3",values:{...row.values,subject_name:"체육",rank_grade:undefined,achievement:"E"}};
+  const bad={...row,id:"g4",values:{...row.values,subject_name:"문학",rank_grade:10}};
+  const rows=[row,d,e];
+  expect(schoolRows([d,e],2028,true,9,false,true).check).toEqual(["미술","체육"]);
+  const result=schoolRows([...rows,bad],2028,true,9,false,true,false,false,false,true);
+  expect(result.check).toEqual(["문학"]);
+  expect(result.courses.map(c=>[c.kind,c.grade,c.achievement])).toEqual([
+    ["rank",4,undefined],["career",undefined,"D"],["career",undefined,"E"],
+  ]);
+  const apply=vi.fn();
+  const view=render(<SchoolImport year={2028} rows={rows} scale={9} all rankFirst distributionRule career apply={apply} />);
+  expect(screen.getByText(/미술.*성취도 D/)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(/해당 학기·과목/));
+  fireEvent.click(screen.getByText("확인한 내신 반영"));
+  expect(apply).toHaveBeenCalledWith(result.courses);
+  const change=vi.fn();
+  view.rerender(<CourseAdjustments mode="scenario" rankFirst courses={result.courses} onChange={change}/>);
+  expect(screen.getAllByLabelText(/석차등급/)).toHaveLength(1);
+  const achievement=screen.getAllByLabelText(/성취도/);
+  expect(achievement).toHaveLength(2);
+  expect(achievement[1]).toHaveValue("E");
+  fireEvent.change(achievement[1],{target:{value:"D"}});
+  expect(change.mock.calls[0][0][2].achievement).toBe("D");
+  expect(e.values.achievement).toBe("E");
+});
+it("does not require an achievement for GINUE ranked five-grade courses",()=>{
+  const row:Course={id:"five",revision:1,context:{entry_year:2025,academic_year:2025,grade:1,semester:2,curriculum:"2022"},
+    values:{category:"common",subject_name:"수학",subject_group:"수학",scheme:"rank5",rank_grade:3,credits:2}};
+  render(<SchoolImport year={2028} rows={[row]} scale={5} all rankFirst distributionRule career apply={vi.fn()} />);
+  fireEvent.click(screen.getByLabelText(/해당 학기·과목/));
+  expect(screen.getByText("확인한 내신 반영")).toBeEnabled();
+  expect(screen.queryByLabelText(/성취도/)).toBeNull();
 });
 it("requires enrollment for historic ranked courses only",()=>{
   const row:Course={id:"first",revision:1,context:{entry_year:2022,academic_year:2022,grade:1,semester:2,curriculum:"2015"},
@@ -175,4 +212,15 @@ it("does not infer a general elective from a combined common/general LAB row",()
   fireEvent.click(submit);
   expect(apply.mock.calls[0][0][0].category).toBe("common");
   expect(row.values.category).toBe("general");
+});
+
+it("keeps a unique elective grade and history attendance within one exam", () => {
+  const exam = [
+    { exam_id: "a", subject_label: "수학 · 미적분", student_grade: 3 },
+    { exam_id: "a", subject_label: "한국사", student_grade: 4 },
+  ] as RecordRow[];
+  const options = [{key:"g_math"}, {key:"attended",label:"한국사에 응시했나요?"}] as Field[];
+  expect(examFields(exam,"a",options).draft).toEqual({g_math:"3",attended:"1"});
+  expect(examFields([...exam,{...exam[0],subject_label:"수학"}],"a",options).draft).toEqual({attended:"1"});
+  expect(switchExam({attended:"1",kind1:"2",max_ko:"140",confirmed:"1"},{})).toEqual({confirmed:"1"});
 });

@@ -116,7 +116,7 @@ export function valuesFor(fields: Field[], draft: Draft, courses?: SchoolScore[]
   return values;
 }
 
-export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false,distributionRule=false,historical=false,relative=false,enrollment=false) {
+export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false,distributionRule=false,historical=false,relative=false,enrollment=false,rankFirst=false) {
   const courses: SchoolScore[] = [];
   const check: string[] = [];
   const outside: string[] = [];
@@ -146,6 +146,18 @@ export function schoolRows(rows: Course[], year: number, all=false, scaleForRule
     };
     if (["retaken","substituted"].includes(String(v.completion_status)) || !credits || credits < 0 || scale !== scaleForRule || !context.grade || !context.semester) {
       check.push(name);
+    } else if (rankFirst) {
+      if (v.rank_grade != null) {
+        if (Number.isInteger(v.rank_grade) && v.rank_grade >= 1 && v.rank_grade <= scale) {
+          courses.push({ ...base, credits, kind:"rank", grade:v.rank_grade });
+        } else {
+          check.push(name);
+        }
+      } else if (/^[A-E]$/.test(v.achievement ?? "")) {
+        courses.push({ ...base, credits, kind:"career", achievement:v.achievement });
+      } else {
+        check.push(name);
+      }
     } else if (scaleForRule===5 && (v.scheme === "rank5" || v.scheme === "achievement")) {
       courses.push({ ...base, credits, kind: !achievementOnly && !(useBand && v.rank_grade==null) && v.scheme === "rank5" && String(v.category)!=="career" ? "rank" : "career",
         grade:v.rank_grade, achievement:v.achievement });
@@ -157,8 +169,12 @@ export function schoolRows(rows: Course[], year: number, all=false, scaleForRule
       } else {
         check.push(name);
       }
-    } else if (achievementOnly && /^[ABC]$/.test(v.achievement??"")) {
-      courses.push({ ...base, credits, kind: "career", achievement: v.achievement });
+    } else if (achievementOnly) {
+      if (/^[ABC]$/.test(v.achievement??"")) {
+        courses.push({ ...base, credits, kind: "career", achievement: v.achievement });
+      } else {
+        check.push(name);
+      }
     } else if (v.scheme === "rank9" && v.rank_grade) {
       courses.push({ ...base, credits, kind: "rank", grade: v.rank_grade });
     } else if (v.scheme === "achievement" && ["A", "B", "C"].includes(v.achievement ?? "")) {
@@ -173,6 +189,10 @@ export function schoolRows(rows: Course[], year: number, all=false, scaleForRule
 const gradeKeys: Record<string, string[]> = {
   국어: ["g_ko"], 수학: ["g_math"], 영어: ["english", "g_en"], 한국사: ["history"],
 };
+const examVariants = new Set(["국어 · 화법과 작문", "국어 · 언어와 매체", "수학 · 미적분", "수학 · 기하", "수학 · 확률과 통계"]);
+function area(label: string) {
+  return examVariants.has(label) ? label.split(" · ")[0] : label;
+}
 // A record may only supply an explicitly reported grade. No raw score,
 // estimated rank, average across tests or guessed inquiry mapping.
 export function examFields(rows: RecordRow[], examId: string, fields: Field[]) {
@@ -180,14 +200,19 @@ export function examFields(rows: RecordRow[], examId: string, fields: Field[]) {
   const used: string[] = [];
   const same = rows.filter((row) => row.exam_id === examId);
   for (const row of same) {
-    if (same.filter((x) => x.subject_label === row.subject_label).length !== 1) continue;
+    const subject = area(row.subject_label);
+    if (same.filter((x) => area(x.subject_label) === subject).length !== 1) continue;
     const best = row.system_grade ?? row.grade_best;
     const worst = row.system_grade_worst ?? row.grade_worst;
     const grade = row.student_grade ?? row.actual_grade ??
       (row.grade_kind === "confirmed" &&
        (worst == null || worst === best) ? best : undefined);
     if (!grade || grade < 1 || grade > 9 || !Number.isInteger(grade)) continue;
-    for (const key of gradeKeys[row.subject_label] ?? []) {
+    if (subject === "한국사" && fields.some((f) => f.key === "attended" && f.label === "한국사에 응시했나요?")) {
+      draft.attended = "1";
+      used.push("한국사 응시");
+    }
+    for (const key of gradeKeys[subject] ?? []) {
       if (fields.some((f) => f.key === key)) {
         draft[key] = String(grade);
         used.push(row.subject_label + " " + grade + "등급 · " +
@@ -200,6 +225,6 @@ export function examFields(rows: RecordRow[], examId: string, fields: Field[]) {
 
 export function switchExam(draft: Draft, grades: Draft) {
   const nonExam = Object.entries(draft).filter(([key]) =>
-    !/^(g_.*|ko|math|inq[12]|type[12]|english|history|required|science|calculus|converted[12]|table_ok|math_kind|inq[12]_kind|subjects_ok|sat|(?:ko|math|inq[12])_max|mean|same_basis)$/.test(key));
+    !/^(g_.*|ko|math|inq[12]|type[12]|english|history|attended|kind[12]|sitting|max_ko|max_math|stream|required|science|calculus|converted[12]|table_ok|math_kind|inq[12]_kind|subjects_ok|sat|(?:ko|math|inq[12])_max|mean|same_basis)$/.test(key));
   return {...Object.fromEntries(nonExam), ...grades};
 }
