@@ -131,7 +131,8 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
   const exams = useRead<RecordRow[]>(api,load==="exam" || record ? "exam" : null);
   const schoolChanged = schoolVersion && schoolVersion !== JSON.stringify(school.data);
   const examChanged = record && examVersion !== JSON.stringify(exams.data?.filter(r=>r.exam_id === record.exam_id));
-  const rankFirst=rule.formula==="rank_or_achievement_attendance";
+  const planAB=rule.formula==="plan_ab", topThree=rule.formula==="plan_top3";
+  const rankFirst=topThree || rule.formula==="rank_or_achievement_attendance";
   const rankOnly=rule.scale===5 && ["knu","credit_trunc","equal_groups","rank_absence","credit_minimum","rank_intervals","category_split5","attendance_credit","rank_85","attendance_50"].includes(rule.formula??"");
   const split=["common_split","choice_matrix","category_split5"].includes(rule.formula??"");
   const historical=rule.formula?.startsWith("d5cmp_");
@@ -193,7 +194,7 @@ function Calculator({ api, rule,row }: {row?:Row;api: API; rule: Rule}) {
               {rule.fields.some(f=>/^(g_|ko$|math$|history$|english$)/.test(f.key)) && <button aria-expanded={load==="exam"} onClick={()=>read(load==="exam"?undefined:"exam")}>수능 LAB 불러오기</button>}
             </div>
             {load==="school" && (school.data ?
-              <SchoolImport weighted={rule.formula==="weighted"} rankFirst={rankFirst} confirmation={rule.fields.find(f=>f.key==="confirmed")?.label} rankOnly={rankOnly} enrollment={["choice_matrix","career_four","d5cmp_korea25"].includes(rule.formula??"")} graduatingOnly={["d5cmp_sg","d5cmp_sg23","d5cmp_hy23","d5cmp_korea25"].includes(rule.formula??"")||(rule.formula==="d5cmp_korea" && rule.year===2024)} historical={historical} relative={rule.formula==="relative_mean" && rule.scale===5} distributionRule={rule.formula==="knu"||rule.mode==="d4region-school"||["d5region-school","d6school","d6focus"].includes(rule.mode??"")} split={split} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={rule.formula==="knu"||["d5region-school","d6school","d6focus"].includes(rule.mode??"")||rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
+              <SchoolImport planAB={planAB} topThree={topThree} weighted={rule.formula==="weighted"} rankFirst={rankFirst} confirmation={rule.fields.find(f=>f.key==="confirmed")?.label} rankOnly={rankOnly} enrollment={["choice_matrix","career_four","d5cmp_korea25"].includes(rule.formula??"")} graduatingOnly={["d5cmp_sg","d5cmp_sg23","d5cmp_hy23","d5cmp_korea25"].includes(rule.formula??"")||(rule.formula==="d5cmp_korea" && rule.year===2024)} historical={historical} relative={rule.formula==="relative_mean" && rule.scale===5} distributionRule={planAB||topThree||rule.formula==="knu"||rule.mode==="d4region-school"||["d5region-school","d6school","d6focus"].includes(rule.mode??"")} split={split} scale={rule.scale} all={rule.all_subjects} achievementOnly={rule.achievement_only||rule.formula==="gc-ach"} career={planAB||topThree||rule.formula==="knu"||["d5region-school","d6school","d6focus"].includes(rule.mode??"")||rule.achievement_only||rule.formula==="weighted"||rule.formula==="gc-ach"} year={rule.year} rows={school.data} apply={courses=>{
                 rememberSchool(JSON.stringify(school.data));
                 reset({...current,courses,fields:{...current.fields,...(historical?{mean:"",same_basis:""}:{confirmed:"1"})}});
                 read(undefined);

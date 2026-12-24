@@ -44,6 +44,7 @@ export type Rule = {
 export type SchoolScore = {
   enrollment?:number; entry_year?:number; raw?:number; mean?:number;
   category?:string;
+  band?:number;
   distribution?:Record<string,number>;
   subject: string;
   name: string;
@@ -116,7 +117,7 @@ export function valuesFor(fields: Field[], draft: Draft, courses?: SchoolScore[]
   return values;
 }
 
-export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false,distributionRule=false,historical=false,relative=false,enrollment=false,rankFirst=false) {
+export function schoolRows(rows: Course[], year: number, all=false, scaleForRule=year===2028?5:9,achievementOnly=false,distributionRule=false,historical=false,relative=false,enrollment=false,rankFirst=false,includeBand=false) {
   const courses: SchoolScore[] = [];
   const check: string[] = [];
   const outside: string[] = [];
@@ -137,6 +138,8 @@ export function schoolRows(rows: Course[], year: number, all=false, scaleForRule
     const base = {
       ...(enrollment && (!historical || v.category!=="career") && typeof v.enrollment_count==="number"?{enrollment:v.enrollment_count}:{}),
       ...(historical?{entry_year:context.entry_year}:{}),
+      ...(includeBand && ["achievement_ac","achievement_ae","standard"].includes(String(v.course_profile)) ?
+        {band:v.course_profile==="achievement_ac"?3:5}:{}),
       ...(relative && typeof v.raw_score==="number"?{raw:v.raw_score}:{}),
       ...(relative && typeof v.mean==="number"?{mean:v.mean}:{}),
       ...(v.achievement_distribution && typeof v.achievement_distribution==="object" ?

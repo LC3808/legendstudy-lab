@@ -224,3 +224,19 @@ it("keeps a unique elective grade and history attendance within one exam", () =>
   expect(examFields([...exam,{...exam[0],subject_label:"수학"}],"a",options).draft).toEqual({attended:"1"});
   expect(switchExam({attended:"1",kind1:"2",max_ko:"140",confirmed:"1"},{})).toEqual({confirmed:"1"});
 });
+
+it("preserves reported 2028 achievement bands and keeps rank-first scores distinct",()=>{
+  const row:Course={id:"check",revision:1,context:{entry_year:2025,academic_year:2025,grade:1,semester:2,curriculum:"2022"},
+    values:{category:"convergence",subject_name:"사회융합",subject_group:"사회",scheme:"achievement",achievement:"C",credits:3}};
+  for (const [profile,band] of [["achievement_ac",3],["achievement_ae",5],["unknown",undefined]] as const) {
+    const rows=[{...row,values:{...row.values,course_profile:profile}}];
+    const course=schoolRows(rows,2028,true,5,false,true,false,false,false,false,true).courses[0];
+    expect(course.band).toBe(band);
+    expect(course.achievement).toBe("C");
+    expect(schoolRows(rows,2028,true,5,false,true).courses[0]).not.toHaveProperty("band");
+  }
+  const ranked={...row,values:{...row.values,scheme:"rank5",rank_grade:2}};
+  const dk=schoolRows([ranked],2028,false,5,false,true,false,false,false,true).courses[0];
+  expect(dk.grade).toBe(2);
+  expect(dk).not.toHaveProperty("achievement");
+});

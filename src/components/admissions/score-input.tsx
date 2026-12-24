@@ -32,7 +32,7 @@ export function ScoreField({ field, value, hint, readOnly, onChange }: {
   );
 }
 
-export function SchoolImport({ weighted,year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule,historical,relative,graduatingOnly,enrollment,rankOnly,rankFirst,confirmation }: { weighted?:boolean;rankFirst?:boolean; confirmation?:string; rankOnly?:boolean; enrollment?:boolean; graduatingOnly?:boolean;historical?:boolean;relative?:boolean; distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
+export function SchoolImport({ planAB,topThree,weighted,year: admissionYear, rows, apply, all, scale, career, achievementOnly, split,distributionRule,historical,relative,graduatingOnly,enrollment,rankOnly,rankFirst,confirmation }: { planAB?:boolean;topThree?:boolean;weighted?:boolean;rankFirst?:boolean; confirmation?:string; rankOnly?:boolean; enrollment?:boolean; graduatingOnly?:boolean;historical?:boolean;relative?:boolean; distributionRule?:boolean;split?:boolean; achievementOnly?:boolean; all?:boolean;scale?:number;career?:boolean; year: number; rows: Course[]; apply: (courses: SchoolScore[]) => void }) {
   const [chosen, choose] = useState("");
   const years = [...new Set(rows.map(r => r.context.entry_year))].sort((a,b) => b-a);
   const year = chosen || (years.length === 1 ? String(years[0]) : "");
@@ -40,7 +40,7 @@ export function SchoolImport({ weighted,year: admissionYear, rows, apply, all, s
   const firstEntry = graduatingOnly ? lastEntry : 2019;
   const wrongYear = historical && year !== "" &&
     (!Number.isInteger(Number(year)) || Number(year) < firstEntry || Number(year) > lastEntry);
-  const { courses, check, outside } = schoolRows(wrongYear ? [] : rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule,historical,relative,enrollment,rankFirst);
+  const { courses, check, outside } = schoolRows(wrongYear ? [] : rows.filter(r => String(r.context.entry_year) === year), admissionYear,all,scale,achievementOnly,distributionRule,historical,relative,enrollment,rankFirst,planAB);
   if(split) for(const c of courses)if(c.category!=="convergence")c.category=c.kind==="career"?"career":undefined;
   const [edits, set] = useState<Record<number,SchoolScore|null>>({});
   const selected = courses.flatMap((c,i)=> i in edits ? edits[i] ? [edits[i]] : [] : [c]);
@@ -65,7 +65,9 @@ export function SchoolImport({ weighted,year: admissionYear, rows, apply, all, s
       {!!check.length && <p>등급·이수단위 확인 필요 · {check.join(", ")}</p>}
       {courses.length > 0 && <>
         {missingEnrollment && <p>소인수 과목 보정을 위해 내신 LAB에서 석차등급 과목의 수강자 수를 입력해 주세요.</p>}
-        {rankFirst && <p>전 교과의 석차등급을 먼저 반영하고, 등급이 없을 때만 성취도를 써요.</p>}
+        {topThree && <p>보통교과는 석차등급을 먼저 사용해요. 사회·과학 융합선택은 상위 3과목을 반영해요.</p>}
+        {planAB && <p>융합선택·체육·예술·과학탐구실험도 포함하고 성취도 평가 단계를 확인하세요.</p>}
+        {rankFirst && !topThree && <p>전 교과의 석차등급을 먼저 반영하고, 등급이 없을 때만 성취도를 써요.</p>}
         {rankOnly&&<p>석차등급이 있는 과목만 반영해요. 반영 학기와 등급을 확인하세요.</p>}
         {split&&<p>학생부를 보고 공통과목과 일반선택을 구분해 주세요. 이 구분은 이번 계산에만 반영되며 홈에서 자동으로 갱신되지 않아요.</p>}
         <details open={incomplete || undefined}>
